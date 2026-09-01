@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "SubagentStop": [
+      {
+        "matcher": "codex-collab",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/verify-codex-collab.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "MCP_TOOL_TIMEOUT": "900000"
+  }
+}
