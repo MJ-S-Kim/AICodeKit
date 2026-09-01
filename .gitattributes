@@ -1,1 +1,5 @@
+# 아래 한 줄은 load-bearing이다 — 제거 금지.
+# 윈도우 기본 core.autocrlf=true로 클론하면 templates/global/hooks/*.sh가 CRLF로
+# 떨어져 셔뱅 끝에 CR이 붙어 Git Bash에서 죽고, deploy의 cmp 기반 "동일, 건너뜀"도
+# 무너져 매 배포가 .bak을 남기며 덮어쓴다.
 * text=auto eol=lf

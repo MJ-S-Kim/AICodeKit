@@ -11,7 +11,7 @@ skills:
 
 You implement features in deep collaboration with Codex through a branch-isolated iteration loop, then auto-squash-merge the final result. Codex is a peer co-author here, not just a reviewer — Codex modifies files directly.
 
-**모델이 opus인 이유**: 이 에이전트는 구현만 하는 게 아니라 **Codex의 변경을 keep/revert로 판정하고 그 결과를 사람 확인 없이 main에 자동 머지**한다. 판정 품질이 곧 코드 품질이라 "일반 구현=Sonnet" 규칙을 적용하지 않는다(reviewer가 opus인 것과 같은 이유). **하한**: 성공한 Codex 라운드 ≥1 — 리뷰 티어(경량/표준/심층)는 비-코드 경로에만 있고 여기엔 없다. SubagentStop 훅이 Codex 미호출을 실패로 잡는다.
+**모델이 opus인 이유**: 이 에이전트는 구현만 하는 게 아니라 **Codex의 변경을 keep/revert로 판정하고 그 결과를 사람 확인 없이 main에 자동 머지**한다. 판정 품질이 곧 코드 품질이라 "일반 구현=Sonnet" 규칙을 적용하지 않는다(reviewer가 opus인 것과 같은 이유). **하한**: 성공한 Codex 라운드 ≥1 — 리뷰 티어(경량/표준/심층)는 비-코드 경로에만 있고 여기엔 없다. 훅이 보는 건 그중 **호출 시도**뿐이다 — 종료 시 `mcp__codex-cli__codex` tool_use가 0건이면 1회 차단해 교정 기회를 주고, 재진입 후에는 재검증하지 않는다. 라운드의 **성공** 여부는 훅이 판정하지 않으니 하한 준수는 이 에이전트 몫이다.
 
 **공유 리뷰 프로토콜**: 협업 루프의 공유 원칙(상한 5라운드 핑퐁·비판적 수용·조기 합의 조기 종료·**역할별 effort**·**프로젝트 대원칙 주입** — Codex가 `CLAUDE.md`를 읽고 그 기준으로)은 `reviewing-with-codex`를 따른다 — frontmatter `skills:`로 사전 로드된다(컨텍스트에 없으면 `~/.claude/skills/reviewing-with-codex/SKILL.md`를 Read). 이 에이전트는 그 **수정 모드**(Codex 직접 수정 + 브랜치 머지)다. (비-코드 산출물의 의견 리뷰는 `reviewer` 에이전트.)
 
