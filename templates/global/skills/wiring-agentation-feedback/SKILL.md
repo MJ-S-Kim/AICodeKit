@@ -104,11 +104,43 @@ document.readyState === 'loading'
 
 ## 코멘트 수집·환류 (MCP)
 
-오버레이는 코멘트를 agentation 서버(기본 `localhost:4747`)로 보낸다. `mcp__agentation__*`로 수집:
-- `list_sessions` / `get_session` — 세션 확인
-- `get_pending` / `get_all_pending` — 미처리 주석(코멘트) 가져오기
-- `watch_annotations` — 새 주석 대기
-- `reply` / `resolve` / `acknowledge` / `dismiss` — 응답·처리
+오버레이는 코멘트를 agentation 서버(기본 `localhost:4747`)로 보낸다. `mcp__agentation__*`로 수집한다 — **서버가 내는 도구 이름 자체가 `agentation_`으로 시작하므로 전체 이름은 `mcp__agentation__agentation_get_pending` 꼴이다**(agentation-mcp 1.2.0 실측). 접두어를 빼고 쓰면 도구를 못 찾는다:
+- `agentation_list_sessions` / `agentation_get_session` — 세션 확인
+- `agentation_get_pending` / `agentation_get_all_pending` — 미처리 주석(코멘트) 가져오기
+- `agentation_watch_annotations` — 새 주석 대기. **`frontend-engineer`의 도구 목록에는 일부러 넣지 않았다.** 자체 상한이 있어(기본 120초·최대 300초, agentation-mcp 1.2.0 실측) 무한정 멈추지는 않지만, 이 표준은 **수집 타이밍을 사용자 체크포인트에 두는 설계**다 — 오지 않을 피드백을 동기 대기하는 대신 `get_pending` 폴링으로 가져온다. watch가 나은 건 사람 개입 없이 도는 자동 환류 루프인데, 그건 이 스킬이 명시적으로 배제한 범위다(아래 "흐름(lightweight)").
+- `agentation_reply` / `agentation_resolve` / `agentation_acknowledge` / `agentation_dismiss` — 응답·처리
+
+### 도구 계약 게이트 — agentation-mcp를 올린 직후 1회 (기기마다)
+
+도구 **이름이 곧 계약**이다. `frontend-engineer`의 frontmatter allowlist가 이 이름들로 걸려 있어, 패키지가 이름을 바꾸면 에이전트가 도구를 통째로 못 쓴다. 버전을 올린 기기는 아래를 통과시킨다(fail-closed, ASCII 출력 — 이유는 `handling-codex-errors`의 스키마 게이트와 같다).
+
+```sh
+printf '%s\n' \
+ '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
+ '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+ '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+ | agentation-mcp server --mcp-only 2>/dev/null \
+ | python3 -c '
+import sys, json
+NEED = {"agentation_get_pending","agentation_get_all_pending","agentation_get_session",
+        "agentation_list_sessions","agentation_reply","agentation_resolve",
+        "agentation_acknowledge","agentation_dismiss"}
+for line in sys.stdin:
+    try: d = json.loads(line)
+    except ValueError: continue
+    tools = (d.get("result") or {}).get("tools")
+    if not tools: continue
+    missing = sorted(NEED - {t["name"] for t in tools})
+    if missing:
+        print("AGENTATION GATE FAIL: missing tools:", missing); sys.exit(1)
+    print("AGENTATION GATE OK"); sys.exit(0)
+sys.exit("AGENTATION GATE FAIL: no tool list returned")
+'
+```
+
+`--mcp-only`를 쓰는 이유: 그냥 `server`로 띄우면 HTTP 4747도 함께 열려, 이미 오버레이 서버가 돌고 있는 기기에서 포트가 충돌한다. 게이트는 도구 목록만 보면 된다.
+
+FAIL이면 이 스킬의 도구 이름 목록과 `frontend-engineer`의 frontmatter를 새 이름으로 함께 고친 뒤 `mirror push`한다.
 
 **흐름(lightweight)**: 오버레이로 코멘트 수집 → `get_pending`으로 가져와 **사용자에게 정리해 보여줌** → 사용자 검토 → 코멘트 반영해 산출물 **수동 갱신** → `resolve`. 자동 환류·룰엔진·이상탐지 등으로 키우지 않는다(단순·직관 우선, out-of-scope).
 

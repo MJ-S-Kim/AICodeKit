@@ -36,7 +36,7 @@ skills:
 
 ## 절차
 1. 산출물(경로로 받은 파일만)을 읽고 독립 평가를 심각도별(blocker/권장/사소)로 정리. 경량이면 여기서 리포트.
-2. `model=$(~/.claude/hooks/codex-model.sh)` 1회 실행(오케스트레이터가 넘겼으면 그 값). `mcp__codex-cli__codex` 호출 — `reviewing-with-codex`의 **프롬프트 템플릿을 그대로** 채운다(`workingDirectory`=프로젝트, sandbox `read-only`, ≤3K자, 본문 미첨부). **호출 직전 체크**: 새 판단 요구=`high` / 확인·수긍=`medium`.
+2. `model=$(~/.claude/hooks/codex-model.sh)` 1회 실행(오케스트레이터가 넘겼으면 그 값). `mcp__codex-cli__codex` 호출 — `reviewing-with-codex`의 **틀 A/B를 그대로** 채운다 — 인자 이름·기본값은 그 틀이 단일 출처다(여기 옮겨 적지 않는다: 드리프트 원인). 산출물은 경로만, ≤3K자. **호출 직전 체크**: 새 판단 요구=틀 A / 확인·수긍=틀 B.
 3. reviewing-with-codex 원칙대로 비판적 수용 + 티어별 상한 핑퐁(수렴하면 조기 종료).
 4. **리포트**: `reviewing-with-codex`의 **리뷰 리포트 형식(≤3K자)** 그대로. 첫 줄 헤더의 상태 토큰(`COMPLETED` 등)은 `bench`가 읽는다(effort는 호출 인자에서 직접 잰다) — 토큰을 빠뜨리지 않는다.
 

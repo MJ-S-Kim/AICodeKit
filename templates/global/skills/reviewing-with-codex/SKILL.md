@@ -17,22 +17,24 @@ description: 산출물을 Codex와 함께 리뷰하는 공유 프로토콜. revi
 6. **호출 안정성.** 모든 codex 호출은 `handling-codex-errors` 보장(무한 재시도 금지·실패 시 진단 블록 알림)을 따른다.
 
 ## Codex 호출 파라미터 표준 (속도 — 리뷰 시간의 절반이 Codex 대기다)
-실측(2026-08): `reasoningEffort=high` 호출 중앙 4분·p90 10분, `medium` 25초~1.5분. 지연은 **effort가 지배**한다.
+실측(2026-08): effort `high` 호출 중앙 4분·p90 10분, `medium` 25초~1.5분. 지연은 **effort가 지배**한다.
+- **파라미터 이름은 codex-cli 패키지가 정한다 — 아래 틀을 그대로 쓴다.** 표준이 쓰는 키는 `prompt`(필수)·`model`·`cwd`·`sandbox`·`config` 다섯이다(codex-cli 0.152.0 확인). **`reasoningEffort`·`workingDirectory`라는 키는 없다** — effort는 `config.model_reasoning_effort`로, 작업 디렉터리는 `cwd`로 준다. 모르는 키는 조용히 무시되므로 **틀린 이름을 주면 에러 없이 기본 effort로 돈다**(실측 2026-09, 윈도우 한 세션: 9회 호출 중 1회가 `config.reasoningEffort`로 나가 무시됐다). codex-cli를 올렸으면 **`handling-codex-errors`의 스키마 게이트를 먼저 돌리고** 이 틀을 고친다 — 즉흥 매핑 금지.
+- **`approval-policy`는 틀에 없다 — 호출에 넣지 않는다.** 호출이 그 기기의 승인 정책을 **완화도 강화도 하지 않는다**는 뜻이다. 승인 정책은 `~/.codex/config.toml`이 정하는 머신 축 설정이고(`handling-codex-errors`의 윈도우 항목), sandbox와는 별개의 층이다 — `never`는 승격 경로를 닫아 유효 권한을 오히려 좁히므로, 샌드박스가 막힌 기기에서는 Codex가 파일을 못 읽어 프롬프트 다이어트 전제가 깨진다(실측 2026-09, 윈도우 한 세션: 9회 중 5회가 이렇게 나갔다). 막히는 것 같으면 호출이 아니라 그 기기 config.toml을 고친다.
 - **effort는 라운드 번호가 아니라 그 호출의 역할로 정한다.**
   - `high` — 처음 보는 산출물의 1차 평가 · Claude가 **새 반박**을 던져 재판정을 요구할 때 · blocker **최종 판정** · 충돌 조정. (후반 라운드라도 이 역할이면 high.)
   - `medium` — 앞선 지적의 **확인·수긍**만 구하는 호출 · 이미 합의된 항목의 재확인 · 저위험 산출물의 1차 평가.
   - 그보다 낮추지 않는다(`low` 이하 금지 — 리뷰 놓침 위험).
 - **호출 직전 체크(매 호출).** 프롬프트를 보내기 전에 한 줄로 자문한다 — *"이 호출은 새 판단을 요구하나(→high), 앞 지적의 확인만 구하나(→medium)?"* 리포트의 호출별 effort 표기가 이 답과 맞아야 한다. (실측 2026-08: 규칙이 있는데도 68/71회 `high` — R2 확인 호출이 3~4분씩 걸렸고 `medium`이면 30초다.)
 - **`model`은 `~/.claude/hooks/codex-model.sh`가 정한다.** `Bash`로 한 번 실행해 출력값을 `model`에 넣는다(빈 출력이면 `model` 미지정=CLI default). 이 스크립트가 `~/.codex/config.toml`의 가용 최신 모델을 읽으므로 **상수 고정도, 매 리뷰 config.toml 탐색도 하지 않는다**(실측 30/41회가 직접 뒤졌다). 오케스트레이터가 모델을 넘겼으면 그 값 우선.
-- **프롬프트 다이어트.** 산출물 본문을 통째로 붙이지 않는다 — **파일 경로 + 검토 쟁점 + 내 평가 요약**(≤3K자). Codex는 `workingDirectory` read-only로 직접 읽는다. 아래 **템플릿을 그대로 쓴다** — 매번 새로 쓰지 않는다(실측 호출당 30~45초 작성).
+- **프롬프트 다이어트.** 산출물 본문을 통째로 붙이지 않는다 — **파일 경로 + 검토 쟁점 + 내 평가 요약**(≤3K자). Codex는 `cwd`를 read-only로 직접 읽는다. 아래 **템플릿을 그대로 쓴다** — 매번 새로 쓰지 않는다(실측 호출당 30~45초 작성).
 - **리포트 상한 ≤3K자.** 리뷰 리포트는 결정에 필요한 것만 담는다(형식은 아래). 실측 5~12K자 리포트 생성에 100~170초가 들었고 오케스트레이터는 그걸 다시 요약했다.
-- **호출당 상한 시간.** 에이전트는 블로킹 호출을 스스로 끊을 수 없으므로 하네스 타임아웃에 맡긴다: `~/.claude/settings.json`의 `env`에 `MCP_TOOL_TIMEOUT=900000`(15분; 기본값은 약 28시간). 타임아웃 에러는 `handling-codex-errors`의 `server_down`으로 분류해 사다리를 탄다(실측 최대 36분 아웃라이어 차단). 부분 결과를 성공처럼 반환하지 않는다.
+- **호출당 상한 시간.** 에이전트는 블로킹 호출을 스스로 끊을 수 없으므로 하네스 타임아웃에 맡긴다: `~/.claude/settings.json`의 `env`에 `MCP_TOOL_TIMEOUT=900000`(15분; 기본값은 약 28시간). **스니펫을 병합한 기기에서만 걸린다** — `handling-codex-errors`의 "수치 상한" 참조. 타임아웃 에러는 `handling-codex-errors`의 `server_down`으로 분류해 사다리를 탄다(실측 최대 36분 아웃라이어 차단). 부분 결과를 성공처럼 반환하지 않는다.
 - **종료 상태를 리포트에 명시**: `COMPLETED`(핑퐁 정상 종료) / `SKIPPED_BY_TIER`(경량 티어라 Codex 미호출 — 의견 모드만 가능) / `SKIPPED_BY_REQUEST`(티어는 그대로인데 **사용자 요청으로 1차를 Codex 0R로 낸 것** — 위험도가 낮아서가 아니다) / `UNAVAILABLE`(장애 폴백) / `MISCONFIGURED`(모델·훅·권한 문제). 로그 실측이 오염되지 않게 구분한다 — `bench`는 상태×에이전트타입만 세므로 **두 미호출을 한 토큰에 담으면 심층 리뷰가 경량으로 집계된다**(그래서 토큰을 나눴다). 토큰을 늘리면 `lib/bench.py`의 `STATUS_RE`도 같이 고친다 — 안 그러면 `(미표기)`로 샌다.
 - **0R 리포트의 헤더 정규형**: `티어 <원래 티어> · 상태 SKIPPED_BY_REQUEST · 0R · effort 없음 · 소요 <m분>`. 티어는 **대상 위험도가 정하므로 0R이어도 낮추지 않는다.** 이어받아 Codex 라운드를 붙이면 최종 리포트의 상태가 앞의 것을 덮는다(`bench`는 마지막 관측 토큰을 채택) — 즉 재개하면 1차 단독 집계는 남지 않는다.
 
 ## 프로젝트 대원칙 주입 (필수)
 Codex는 기본적으로 우리 `CLAUDE.md`를 **모른다** — 자기 관례인 `AGENTS.md`를 읽는데 우리는 그걸 안 쓴다. 그대로 두면 Codex가 **우리 원칙(YAGNI·방어코드 금지·공동설계·비판적 핑퐁·안전 등)을 모른 채 일반론으로 리뷰**한다. 그래서 **모든 Codex 호출에서 대원칙을 반드시 주입한다**:
-- codex 호출에 **`workingDirectory`를 프로젝트 경로**로 주고(sandbox는 최소 `read-only`), 프롬프트 첫머리에 **"먼저 전역 `~/.claude/CLAUDE.md`와 (있으면) 프로젝트 `./CLAUDE.md`의 대원칙을 읽고, 그 기준으로 검토하라"**를 명시한다.
+- codex 호출에 **`cwd`를 프로젝트 경로**로 주고(sandbox는 최소 `read-only`), 프롬프트 첫머리에 **"먼저 전역 `~/.claude/CLAUDE.md`와 (있으면) 프로젝트 `./CLAUDE.md`의 대원칙을 읽고, 그 기준으로 검토하라"**를 명시한다.
 - Codex의 파일 접근이 불확실하거나 짧은 호출이면, Claude가 **CLAUDE.md의 핵심 원칙을 프롬프트에 직접 포함**한다(읽기 의존 없이 확실히).
 - 어느 쪽이든 결과적으로 **Codex는 항상 우리 대원칙에 비춰 리뷰한다** — 빠뜨리지 않는다.
 
@@ -43,9 +45,9 @@ effort를 "판단"하지 않게 **틀 자체에 박아 두었다.** 새 판단�
 ```
 mcp__codex-cli__codex
   model: <codex-model.sh 출력; 비었으면 이 줄 삭제>
-  reasoningEffort: high
   sandbox: read-only
-  workingDirectory: <프로젝트 절대경로>
+  cwd: <프로젝트 절대경로>
+  config: { model_reasoning_effort: "high" }
   prompt: |
     먼저 전역 ~/.claude/CLAUDE.md 와 (있으면) ./CLAUDE.md 의 대원칙을 읽고 그 기준으로 검토하라.
     파일은 수정하지 말고 의견만 달라.
@@ -58,15 +60,15 @@ mcp__codex-cli__codex
 ```
 mcp__codex-cli__codex
   model: <틀 A와 같은 값>
-  reasoningEffort: medium
   sandbox: read-only
-  workingDirectory: <프로젝트 절대경로>
+  cwd: <프로젝트 절대경로>
+  config: { model_reasoning_effort: "medium" }
   prompt: |
     앞 라운드의 지적에 대한 내 처리다. 파일은 수정하지 말고 각 항목에 수긍 또는 재반박만 달라. 새 쟁점은 blocker급일 때만.
     [채택] <항목: 어떻게 반영>
     [반박] <항목: 근거>
 ```
-수정 모드(`codex-collab`)의 틀은 그 agent 본문에 있다(round 1·revert 직후=high, 수렴 확인=medium — 같은 원리).
+수정 모드(`codex-collab`)도 **이 틀을 쓴다.** 다른 것은 두 줄뿐이다 — `sandbox: workspace-write`(Codex가 파일을 직접 고치므로)와 `cwd`=저장소 루트. 역할별 effort도 같은 원리다(round 1·revert 직후=틀 A, 수렴 확인=틀 B). 프롬프트 본문은 그 agent에 있다.
 
 ## 리뷰 리포트 형식 (≤3K자)
 ```

@@ -13,7 +13,7 @@ description: Codex MCP 도구(mcp__codex-cli__codex / review / ping)를 호출�
 - **무한 재시도 금지.** 한 호출당 사다리는 최대 5회(즉시 1 + 백오프 3 + 복구 1)에서 반드시 멈춘다.
 - **조용한 진행 금지.** 사다리를 소진하면 '잘 되는 척' 다음 작업으로 넘어가지 않는다. 즉시 멈추고 진단 블록을 리포트 최상단에 띄워 사용자에게 알린다.
 - **무응답(행)도 실패로 취급.** 호출이 응답 없이 멈춘 듯하면 server_down으로 분류해 ping→에스컬레이트. 영원히 기다리지 않는다.
-- **수치 상한.** 블로킹 MCP 호출은 에이전트가 스스로 끊지 못하므로 `~/.claude/settings.json` `env`의 `MCP_TOOL_TIMEOUT=900000`(15분)이 상한이다(기본 ≈28h). 타임아웃 에러 = `server_down`. 15분을 넘는 호출은 정상이 아니라 축소 재시도(effort↓·입력↓) 대상이다.
+- **수치 상한.** 블로킹 MCP 호출은 에이전트가 스스로 끊지 못하므로 `~/.claude/settings.json` `env`의 `MCP_TOOL_TIMEOUT=900000`(15분)이 상한이다(기본 ≈28h). **이 값은 `settings.hooks.json` 스니펫을 병합한 기기에서만 걸린다** — 병합은 settings.json 보호 규칙 때문에 자동이 아니다. 안 걸린 기기는 사실상 상한이 없다. `check-standards`가 병합 여부를 본다. 타임아웃 에러 = `server_down`. 15분을 넘는 호출은 정상이 아니라 축소 재시도(effort↓·입력↓) 대상이다.
 
 ## 재시도 사다리
 ```
@@ -65,6 +65,48 @@ return UNAVAILABLE   # 호출자가 폴백 결정
 - 다음 단계: <사용자가 할 구체적 한 줄>
 - 폴백: <호출자가 택한 폴백 — 예: Claude 단독 완료 / 머지 보류>
 ```
+
+## 스키마 게이트 — codex-cli를 올린 직후 1회 (기기마다)
+
+`mcp__codex-cli__codex`의 **인자 이름은 codex-cli 패키지가 정한다.** 모르는 키는 에러 없이 무시되므로, 스키마가 바뀌면 호출이 실패하지 않고 **조용히 기본값으로 돈다** — 리뷰가 겉보기엔 정상인데 의도한 effort로 안 돈다(실측 2026-09). 그래서 버전을 올린 기기는 표준을 쓰기 전에 이 게이트를 통과시킨다.
+
+아래 프로브는 codex를 MCP 서버로 띄워 도구 정의를 받아 **표준이 쓰는 키가 다 있는지**만 본다. 상위 버전이 키를 **추가**하는 것은 정상이므로 완전일치가 아니라 **부분집합**으로 검사한다 — 그래야 "버전 핀 금지·항상 최신"과 충돌하지 않는다. 통과하면 조용히 끝나고, 실패하면 비-0으로 죽는다(fail-closed).
+
+```sh
+printf '%s\n' \
+ '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"probe","version":"0"}}}' \
+ '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+ '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+ | codex mcp-server 2>/dev/null \
+ | python3 -c '
+import sys, json
+NEED = {"prompt", "model", "cwd", "sandbox", "config"}
+for line in sys.stdin:
+    try: d = json.loads(line)
+    except ValueError: continue
+    for t in (d.get("result") or {}).get("tools") or []:
+        if t["name"] != "codex": continue
+        s = t.get("inputSchema") or {}
+        props = s.get("properties") or {}
+        missing = sorted(NEED - set(props))
+        # a new *required* arg would break every existing call, so catch it too
+        newreq = sorted(set(s.get("required") or []) - {"prompt"})
+        cfg = (props.get("config") or {}).get("type")
+        problems = []
+        if missing: problems.append("missing keys: %s" % missing)
+        if newreq:  problems.append("new required args: %s" % newreq)
+        if cfg != "object": problems.append("config is not an object: %r" % cfg)
+        if problems:
+            print("SCHEMA GATE FAIL:", " / ".join(problems)); sys.exit(1)
+        print("SCHEMA GATE OK"); sys.exit(0)
+sys.exit("SCHEMA GATE FAIL: no codex tool definition (server not running, or version problem)")
+'
+```
+
+메시지를 ASCII로만 쓴 이유가 있다 — 윈도우 콘솔은 기본이 cp949라 한글·em dash를 찍으면 `UnicodeEncodeError`가 나고, 실패 사유 대신 트레이스백이 뜬다(실측 2026-09). 종료 코드는 그래도 비-0이라 게이트는 닫히지만, 사람이 이유를 못 읽는다.
+
+- **OK면** 그대로 쓴다.
+- **FAIL이면 표준을 쓰기 전에 멈춘다.** `reviewing-with-codex`의 틀 A/B를 새 스키마에 맞게 고치고, 그 수정을 `mirror push`한 뒤 배포한다. **에이전트가 즉흥으로 키를 바꿔 부르지 않는다** — 그게 2026-09 사고의 원인이다.
 
 ## 알려진 codex-mcp-server 이슈 (발견 시 한 줄씩 추가)
 - **#161 — `-32600`**: `transient`로 분류, 사다리 재시도로 보통 해결. 만성화 시 codex-mcp-server 버전 고정 권장.
