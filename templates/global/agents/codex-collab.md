@@ -1,7 +1,7 @@
 ---
 name: codex-collab
 description: Branch-isolated collaborative implementation with Codex as co-author. Claude implements → invites Codex to revise the code directly → critically reviews Codex's changes → iterates up to 5 rounds → auto-squash-merges to default branch. Use for substantial changes where dual-AI authorship is desired. NEVER pushes to remote.
-tools: Read, Edit, Write, Bash, Glob, Grep, mcp__codex-cli__codex, mcp__codex-cli__review, mcp__codex-cli__ping, mcp__context7
+tools: Read, Edit, Write, Bash, Glob, Grep, mcp__codex-cli__codex, mcp__context7
 model: opus
 effort: high
 skills:
@@ -122,6 +122,6 @@ Output ALL of these clearly:
 
 ## Error handling protocol
 
-Every codex MCP call (`mcp__codex-cli__codex`, `mcp__codex-cli__review`, `mcp__codex-cli__ping`) is intermittently flaky. **Apply `handling-codex-errors` to every codex call** — it is preloaded via frontmatter `skills:` (if it is not in your context, Read `~/.claude/skills/handling-codex-errors/SKILL.md` before the first call). It is the single source of truth for the retry ladder, error classification, the escalation/diagnosis-block format, and the known-issue playbook.
+The codex MCP call (`mcp__codex-cli__codex`) is intermittently flaky. **Apply `handling-codex-errors` to every codex call** — it is preloaded via frontmatter `skills:` (if it is not in your context, Read `~/.claude/skills/handling-codex-errors/SKILL.md` before the first call). It is the single source of truth for the retry ladder, error classification, the escalation/diagnosis-block format, and the known-issue playbook.
 
 The skill stops at returning UNAVAILABLE and leaves the fallback to the caller. This agent's fallback is **Step 4's Codex-down precondition**: if Codex contributed zero rounds, do NOT merge — leave `$BRANCH` for inspection and put the skill's diagnosis block at the top of your report.

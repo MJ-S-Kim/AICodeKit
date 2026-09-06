@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: 매 단계 끝에 비-코드 산출물(구현 계획·스펙·설계, 분석 해석, 데이터 처리 결정, 문서)을 Codex와 함께 검토할 때 사용. Codex는 의견만(직접 수정 없음). 티어(경량/표준/심층)별 상한 핑퐁으로 합의해 리뷰 결과만 보고. 코드 리뷰는 codex-collab.
-tools: Read, Grep, Glob, Bash, mcp__codex-cli__codex, mcp__codex-cli__review, mcp__codex-cli__ping, mcp__codex-cli__listSessions
+tools: Read, Grep, Glob, Bash, mcp__codex-cli__codex
 model: opus
 effort: high
 background: true
