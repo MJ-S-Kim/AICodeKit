@@ -2,10 +2,18 @@
 # Codex 호출용 모델을 자동으로 정한다 — reviewer/codex-collab이 매번 config.toml을 뒤지며
 # 생각하지 않게(실측 30/41회) 하고, 상수 고정(모델 갱신 때마다 손봐야 함)도 피한다.
 #
-# 출처: ~/.codex/config.toml 의 [tui.model_availability_nux]. 주의 — 이것은 codex CLI의
-# 내부 UI 키(새 모델 안내를 봤는지 기록)이지 "계정 가용 모델" 계약이 아니다. 다만 이 계정은
-# CLI default 모델을 400으로 거부하고(handling-codex-errors 참조) 이 키 말고는 가용 목록이
-# 없어 차선으로 쓴다. codex가 이 키를 없애면 빈 출력이 되고, 호출 측 폴백 사슬로 넘어간다:
+# 출처는 ~/.codex/config.toml 의 두 곳이고, 둘을 합친 후보에서 최고 버전 하나를 고른다:
+#   ① [tui.model_availability_nux] 의 키들. 주의 — 이것은 codex CLI의 내부 UI 키(새 모델
+#      안내를 봤는지 기록)이지 "계정 가용 모델" 계약이 아니다. 다만 이 계정은 CLI default
+#      모델을 400으로 거부하고(handling-codex-errors 참조) 이 키 말고는 가용 목록이 없어
+#      차선으로 쓴다.
+#   ② 최상위(첫 [section] 헤더 이전) model 키의 값 — 그 기기의 실효 기본 모델.
+# ②가 있는 이유 (2026-09-08 윈도우 실측): Codex 데스크톱 앱이 관리하는 config.toml 은
+# [desktop]·[plugins.*] 구조라 nux 섹션이 아예 생기지 않는다 — `codex exec --model` 을
+# 성공시켜도 안 생겼다(맥미니에서는 그 한 줄로 기록된다). 그런 기기에서는 ①만으로 영구히
+# 빈 출력이라, 결과 모델은 맞아도 리뷰 리포트·bench 에 무엇으로 돌았는지 안 남는다.
+# 폴백 분기가 아니라 후보를 하나 더한 것이므로, nux 가 있는 기기에서도 최상위 model 이 더
+# 최신이면 그걸 집는다. 둘 다 비면 빈 출력이 되고, 호출 측 폴백 사슬로 넘어간다:
 #   빈 출력 → model 미지정(CLI default) → 그래도 거부 → MISCONFIGURED 로 에스컬레이트.
 #
 # 갱신 조건 (실측 2026-09-07) — 목록은 저절로 최신이 되지 않는다. 관찰한 것만 적는다:
@@ -25,8 +33,13 @@ if [ ! -f "$cfg" ]; then
   exit 0
 fi
 
-# 섹션 안의 키에서 모델 이름을 뽑아 최고 버전 하나만 낸다.
-#  - 키는 따옴표가 있을 수도("gpt-5.6-sol" = 2) 없을 수도(gpt-6-astra = 1) 있다 — 둘 다 받는다.
+# 후보를 두 곳에서 모아 같은 비교 규칙으로 최고 버전 하나만 낸다.
+#  - [tui.model_availability_nux] 안에서는 **키**가 모델 이름이다. 키는 따옴표가 있을 수도
+#    ("gpt-5.6-sol" = 2) 없을 수도(gpt-6-astra = 1) 있다 — 둘 다 받는다.
+#  - 최상위에서는 이름이 정확히 model 인 키의 **값**이 모델 이름이다. model_reasoning_effort
+#    를 모델로 오인하지 않게 키 이름을 정확히 맞춘다. 값의 따옴표는 "…" 도 '…'(TOML 리터럴
+#    문자열, 이 파일에서 실제로 쓰인다) 도 받고, 없으면 공백·주석 앞까지 자른다.
+#    [desktop] 처럼 섹션 안에 있는 model 키는 최상위가 아니므로 잡지 않는다.
 #  - 버전은 이름에 처음 나오는 숫자다. minor 가 붙어 있지 않으면 0 으로 본다:
 #    gpt-5.6-sol → 5.6 / gpt-6-astra → 6.0 / gpt-6.1-sol → 6.1 / gpt-7 → 7.0.
 #    그래서 6.0 > 5.6 이 성립한다 — 예전엔 major.minor 만 인식해 점 없는 이름을 통째로 버렸고,
@@ -34,19 +47,37 @@ fi
 #  - 숫자가 전혀 없는 이름(codex-preview 등)은 건너뛴다.
 #  - 동점 규칙: major·minor 가 같으면 이름이 C 로케일 문자열로 더 큰 쪽을 고른다. 파일 등장
 #    순서에 의존하지 않으므로 같은 목록이면 몇 번을 돌려도 같은 값이 나온다.
-#  - 다음 [section] 헤더를 만나면 수집을 멈춘다 — 섹션 이름을 모델로 오인하지 않게.
 # 비교는 awk 안에서 수치로 한다. sort -V 는 macOS 에 없어 쓰지 않는다.
 LC_ALL=C awk '
+  BEGIN { top = 1; SQ = sprintf("%c", 39) }
+  # [section] 헤더를 만나면 최상위 구간이 끝난다. 그 줄이 nux 섹션인지에 따라 수집이 갈린다.
   /^[[:space:]]*\[/ {
+    top = 0
     insec = ($0 ~ /^[[:space:]]*\[tui\.model_availability_nux\][[:space:]]*(#.*)?$/)
     next
   }
   {
-    if (!insec || $0 ~ /^[[:space:]]*#/ || $0 !~ /=/) next
-    name = $0
-    sub(/=.*$/, "", name)
-    gsub(/"/, "", name)
-    gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+    if ($0 ~ /^[[:space:]]*#/ || $0 !~ /=/) next
+
+    if (insec) {
+      name = $0
+      sub(/=.*$/, "", name)
+      gsub(/"/, "", name)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+    } else if (top && $0 ~ /^[[:space:]]*(model|"model")[[:space:]]*=/) {
+      name = $0
+      sub(/^[^=]*=/, "", name)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+      q = substr(name, 1, 1)
+      if (q == "\"" || q == SQ) {
+        name = substr(name, 2)
+        p = index(name, q)
+        if (p > 0) name = substr(name, 1, p - 1)
+      } else {
+        sub(/[[:space:]#].*$/, "", name)
+      }
+    } else next
+
     if (!match(name, /[0-9]+(\.[0-9]+)?/)) next
     n = split(substr(name, RSTART, RLENGTH), part, /\./)
     major = part[1] + 0
