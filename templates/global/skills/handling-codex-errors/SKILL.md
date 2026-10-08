@@ -56,7 +56,7 @@ return UNAVAILABLE   # 호출자가 폴백 결정
 | `input_size` | "context length", "token limit", "too long", "payload too large" | 입력 축소: 요약 + 핵심 부분만. 1회 재시도. |
 | `server_down` | 타임아웃, 무응답, `ECONNREFUSED`, `EPIPE`, `ENOTFOUND` | ① **먼저 축소 재시도 1회** — effort↓·입력↓. 타임아웃은 대개 서버가 아니라 이 호출이 무거운 것이고, 그게 `보장`의 "15분 초과 = 축소 대상"이다. ② 축소해도 실패하거나 `EPIPE`류 전송 장애면 **`claude mcp get codex-cli`**(셸). 이건 **진단일 뿐 복구가 아니다** — "새 프로세스를 띄울 수 있는가"이지 현재 세션 채널의 핑이 아니고, 같은 채널을 확인할 방법은 없다. **Connected를 "세션 채널만 stale"의 확정 근거로 쓰지 않는다**(정황일 뿐). Connected → "Claude Code 재시작" 안내를 담아 에스컬레이트 / 실패 → 등록·기동 장애로 에스컬레이트. **그중 `codex-cli`가 `CONNECTION_CLOSED`면 CLI 버전을 먼저 본다** — `codex --help | grep mcp-server`가 비면 그 버전엔 서브커맨드가 없는 것이다(0.155.1 실측). 증상이 헷갈린다: 인식 못 한 `mcp-server`를 **프롬프트로 삼아 TUI를 띄우려다** `Error: stdin is not a terminal`로 죽어 서버 크래시처럼 보인다. 복구는 `npm i -g @openai/codex@0.153.4`(호환 상한 — `Obsidian_setting/CLAUDE.md` 기기 표). ③ 축소 호출도 **5회 상한에 포함**한다. (`claude mcp list`는 전 서버 헬스체크라 느리다. `codex mcp`는 Codex 자신의 MCP 클라이언트 관리라 무관 — 혼동 주의.) |
 | `malformed` | 응답 비어있음/엉뚱함/프롬프트 불일치 | 더 구체적으로 1회 재프롬프트. 그래도면 "결과 불충분"으로 표기(소프트 실패, 에스컬레이트 안 함). |
-| `model_unsupported` | "not supported", "is not supported when using Codex", "model" + ("invalid_request"/"400") | **모델은 항상 최신 · CLI는 호환 상한 고정 — 둘을 섞지 않는다.** 모델 결정의 SSOT는 `~/.claude/hooks/codex-model.sh`다. 첫 호출부터 `model="$(~/.claude/hooks/codex-model.sh)"`로 부른다(스크립트가 `~/.codex/config.toml`의 `[tui.model_availability_nux]` 항목과 **최상위 `model` 키**를 같은 후보 풀에 합쳐 최고 버전을 출력; 둘 다 없으면 빈 값=CLI default). **이 후보 풀은 저절로 최신이 되지 않는다** — 새 모델은 기기마다 한 번 등록해야 하고, 안 하면 옛 모델이 **조용히** 계속 나온다. 등록은 아래 "새 모델 등록" 레시피. 그래도 거부되면 ① 스크립트 출력이 비어 있었을 때만 `model` 미지정으로 1회(값을 줬는데 거부됐으면 낭비 왕복이라 건너뛴다) ② 에스컬레이트("`codex update`/`codex doctor`로 CLI·auth 갱신" 안내). **모델 이름**을 config·스킬에 영구 고정하지 말 것 — 단 이건 모델 얘기다. `@openai/codex` **CLI 버전은 반대로 호환 상한에 고정**한다(0.153.4 — 위 `server_down` 참조). |
+| `model_unsupported` | "not supported", "is not supported when using Codex", "model" + ("invalid_request"/"400") | **모델은 항상 최신 · CLI는 호환 상한 고정 — 둘을 섞지 않는다.** 모델 결정의 SSOT는 `~/.claude/hooks/codex-model.sh`다. 첫 호출부터 `model="$(~/.claude/hooks/codex-model.sh)"`로 부른다. 1순위 출처는 codex가 스스로 갱신하는 **`~/.codex/models_cache.json`**(노출 모델 중 버전 최고 → 같은 버전이면 `priority` 작은 쪽)이고, 그걸 못 쓰면 `~/.codex/config.toml`(nux 항목 ∪ 최상위 `model` 키)로 폴백한다(stderr에 이유 1줄; 둘 다 없으면 빈 값=CLI default). 캐시 경로에선 손 등록이 필요 없다 — 캐시에 새 모델이 안 보일 때와 폴백 기기만 아래 "새 모델 등록". 그래도 거부되면 ① 스크립트 출력이 비어 있었을 때만 `model` 미지정으로 1회(값을 줬는데 거부됐으면 낭비 왕복이라 건너뛴다) ② 수동 지정이 필요하면 오케스트레이터가 모델을 넘긴다(`reviewer`·`reviewing-with-codex`의 "넘긴 값 우선") ③ 에스컬레이트("`codex login`/`codex doctor`로 auth 점검" 안내 — **`codex update`는 권하지 않는다**: CLI는 아래 상한에 고정이다). **모델 이름**을 config·스킬에 영구 고정하지 말 것 — 단 이건 모델 얘기다. `@openai/codex` **CLI 버전은 반대로 호환 상한에 고정**한다(0.153.4 — 위 `server_down` 참조). |
 | `transient` | 그 외(MCP `-32600`, `-32603` 등) | 사다리 재시도만. 보통 2~3회 내 해결. |
 
 ## 에스컬레이션 형식 (UNAVAILABLE 시 리포트 **최상단**)
@@ -119,44 +119,40 @@ sys.exit("SCHEMA GATE FAIL: no codex tool definition (server not running, or ver
 - **`codex mcp-server`는 0.153.4에서 deprecated 경고를 낸다**(실측 2026-09-06). 경고는 **stderr**라 위 파서(`2>/dev/null`)를 깨지 않고, `codex --help`상 여전히 유일한 정식 stdio 진입점이다(`codex mcp`는 Codex 자신의 MCP 클라이언트 관리, `app-server`는 experimental). **일몰 조건** — ① help에서 사라짐 ② 실행 실패 ③ 안정판 대체 stdio 진입점 등장. 셋 중 하나가 오면 진입점을 바꾸고 등록 게이트의 identity 검사도 같이 고친다.
 - **FAIL이면 표준을 쓰기 전에 멈춘다.** `reviewing-with-codex`의 틀 A/B를 새 스키마에 맞게 고치고, 그 수정을 `mirror push`한 뒤 배포한다. **에이전트가 즉흥으로 키를 바꿔 부르지 않는다** — 그게 2026-09 사고의 원인이다.
 
-## 새 모델 등록 (기기마다 1회 · ~1분)
+## 새 모델 등록 — 캐시에 안 보일 때 · 폴백 기기만
 
-`codex-model.sh`의 후보 풀은 **기기 축**(`~/.codex/config.toml`)에 있어 Vault가 나르지 않는다. 새 모델이 나오면 기기마다 한 번씩 이 레시피를 돌린다. 안 돌리면 옛 모델로 **조용히** 계속 돈다 — 실패하지 않으니 아무도 모른다.
+**보통은 할 일이 없다.** `codex-model.sh`는 `~/.codex/models_cache.json`을 1순위로 읽고, 그 파일은 codex가 MCP 호출 중에도 스스로 갱신한다(2026-10-09 맥미니 실측 — 일정 간격(1~23분 사이, 미측정)이 지난 뒤의 호출에서 갱신). 새 모델은 **캐시에 반영된 뒤 다음 헬퍼 실행부터** 잡힌다 — 갱신 간격 안에선 여러 호출이 지나도 그대로이고, 호출자는 한 리뷰 동안 처음 고른 값을 재사용한다.
 
-**`deploy --global`이 먼저다.** `codex-model.sh` 자체가 Vault 표준이라, 옛 스크립트가 깔린 기기에서는 후보 풀이 맞아도 옛 값이 나온다.
+**`deploy --global`이 먼저다.** `codex-model.sh` 자체가 Vault 표준이라, 옛 스크립트가 깔린 기기에서는 캐시가 맞아도 옛 값이 나온다.
 
-0. **이름을 모를 때만** `codex` TUI를 띄워 안내를 본다(기존 항목의 값이 2인 걸 보면 그 경로로 들어온 듯하나 **미검증**). 이름을 알면 바로 1번.
-1. `codex exec --model <이름> "Reply with exactly: OK"` — **성공 여부를 본다.** 여기서 `400 … not supported`면 그 계정이 못 쓰는 모델이지 등록 문제가 아니다. **3번으로 가지 말 것.**
-2. `~/.claude/hooks/codex-model.sh` — `<이름>`이 나오면 **끝이다.**
-3. 안 나오면 원인이 셋이고, **순서대로 가른다**:
-   - ① **1번이 실패했다** → 모델 이름·계정 가용성 문제. 여기서 멈춘다.
-   - ② **`deploy --global`을 아직 안 했다** → 옛 스크립트가 깔려 있다. 배포하고 2번 재확인.
-   - ③ **1번이 성공했는데도 후보 풀에 안 적혔다** → 4번.
-4. **③일 때만** `~/.codex/config.toml`의 최상위 `model` 키를 손본다(백업 먼저: `cp ~/.codex/config.toml ~/.codex/config.toml.bak`).
-   - **키가 이미 있으면 값을 바꾼다** — 새로 추가하면 TOML 중복 키가 된다. 윈도우가 이 경우였다.
-   - 없으면 **파일 맨 앞**(첫 `[section]` 앞)에 `model = "<이름>"`을 넣는다. 맨 앞이어야 하는 이유: 이 파일이 `[projects."…"]`로 시작하면 뒤에 붙인 키는 그 섹션 안이 되어 최상위로 안 잡힌다.
-   - 덤으로 그 기기 Codex의 기본 모델도 같이 올라간다(의도한 효과).
-   - **고쳤으면 2번을 다시 확인해 닫는다.**
+1. **헬퍼 실행**: `~/.claude/hooks/codex-model.sh` — 원하는 모델이 나오면 **끝이다.** stderr에 `config.toml 폴백`이 찍혔으면 괄호 안 이유로 가른다:
+   - `파일 없음`·`jq 없음`·`jq 실패` → 그 기기는 캐시를 못 쓴다. 아래 "폴백 기기" 절.
+   - `버전 숫자 있는 list 후보 0개` → 캐시는 읽혔다. list가 비었거나 모델 이름이 버전 규칙에 안 맞는 것이니 2번의 캐시 진단으로 간다. config 손 등록으로 메우지 않는다.
+2. 안 나오면 캐시에 그 모델이 있는지 본다: `jq -r '.fetched_at, (.models[] | [.slug, .visibility, .priority] | @tsv)' ~/.codex/models_cache.json`
+   - **없다** → 아직 갱신 전이다. `codex exec --model <이름> "Reply with exactly: OK"`는 갱신 **시도**일 뿐이다(`codex exec`가 캐시를 갱신하는지는 미실측 — 실측은 MCP 경로만). `400 … not supported`면 그 계정이 못 쓰는 모델이다 — 멈춘다. 성공했으면 **시간을 두고**(갱신 간격) Codex를 다시 호출한 뒤 `fetched_at`·후보·헬퍼 출력을 재확인한다 — 기다리기만 하거나 헬퍼만 다시 돌려서는 갱신되지 않는다. 그래도 없으면 오케스트레이터가 모델을 넘겨 쓰고, 캐시가 왜 안 따라오는지는 따로 진단한다.
+   - **있는데 `visibility`가 `hide`** → 의도된 배제다(고속·퇴역·내부용). 꼭 써야 하면 오케스트레이터가 모델을 넘긴다.
+   - **있고 `list`인데 안 뽑혔다** → 선택 순위에서 졌다: 버전이 낮거나, 같은 버전에서 `priority`·이름 비교로 밀렸거나, 이름에 버전 숫자가 없다. 앞의 둘은 경고 없이 일어날 수 있다(경고는 "버전 1위 ≠ priority 1위"와 "버전 숫자 없음" 두 종류뿐). 규칙 문제면 스크립트를 고친다 — 기기에서 손으로 메우지 않는다.
 
-**4번은 예외가 아니라 절반이다.** "성공하면 기록된다"는 규칙은 기기를 가린다 — 전부 `@openai/codex` 0.153.4인데도:
+### 폴백 기기 (캐시 파일 없음·`jq` 없음·`jq` 실패)
 
-| | nux 섹션 | `codex exec` 성공이 기록을 남겼나 | 닫은 방법 |
-|---|---|---|---|
-| 맥미니 (2026-09-07) | 있음 | **남겼다** | 1~2번으로 끝 |
-| 맥북 (2026-09-22) | 있음 | **안 남겼다** (응답 OK, 2062토큰) | 4번 — 키를 새로 **추가** |
-| 윈도우 (2026-09-08) | **없음** (Codex 데스크톱 앱 형태) | 해당 없음 | 4번 — 기존 키를 **교체** |
+예전 레시피 그대로다 — 후보 풀이 **기기 축**(`~/.codex/config.toml`)이라 Vault가 나르지 않고, 안 돌리면 옛 모델로 **조용히** 돈다.
 
-그래서 **2번 확인을 건너뛰지 않는다.** 1번의 성공은 등록의 증거가 아니다.
+1. `codex exec --model <이름> "Reply with exactly: OK"` — **성공 여부를 본다.** `400 … not supported`면 계정 가용성 문제다. 멈춘다.
+2. 헬퍼 실행 — `<이름>`이 나오면 끝. **stderr에 `config.toml 폴백`이 더는 안 찍히면** 그새 캐시 경로로 돌아온 것이니 이 절을 그만두고 위 본 절 2번(캐시 진단)으로 간다 — 그 상태에서 config를 고쳐도 결과에 영향이 없다.
+3. 여전히 폴백인데 안 나오면(1번은 성공) `~/.codex/config.toml`의 최상위 `model` 키를 손본다(백업 먼저: `cp ~/.codex/config.toml ~/.codex/config.toml.bak`).
+   - **키가 이미 있으면 값을 바꾼다** — 새로 추가하면 TOML 중복 키가 된다.
+   - 없으면 **파일 맨 앞**(첫 `[section]` 앞)에 `model = "<이름>"`. 뒤에 붙이면 `[projects."…"]` 섹션 안 키가 되어 최상위로 안 잡힌다.
+   - 고쳤으면 헬퍼 실행으로 다시 확인해 닫는다.
 
-2번은 겸사겸사 그 기기의 `awk`로 `codex-model.sh`를 실제 실행해 보는 것이기도 하다(스크립트가 버전 비교를 `awk`로 한다). 이름이 제대로 나오면 그 기기 `awk`도 통과한 것이고, 빈 출력이나 엉뚱한 값이면 그때 `awk`를 의심한다 — 별도 점검 절차를 두지 않는 이유다.
+"`codex exec` 성공이 nux에 기록을 남긴다"는 규칙은 기기를 가렸다(맥미니 남김 · 맥북 안 남김 · 윈도우는 nux 섹션 자체가 없음 — 2026-09). 그래서 `codex exec`의 성공은 등록의 증거가 아니고 헬퍼 실행 확인을 건너뛰지 않는다.
 
-**위가 현행 절차의 전부다.** (`~/.codex/models_cache.json`이 더 나은 출처 후보라는 관찰이 있으나 스크립트는 아직 그걸 읽지 않는다. 바뀌면 이 절을 고친다 — 그 전까지 위 절차대로 한다.)
+헬퍼 실행은 겸사겸사 그 기기의 `awk`로 `codex-model.sh`를 실제 돌려 보는 것이기도 하다(버전 비교가 `awk`다). 빈 출력이나 엉뚱한 값이면 그때 `awk`를 의심한다.
 
 ## 알려진 이슈 (발견 시 한 줄씩 추가)
 
 > 대상은 **등록된 실체**다. 공식 서버의 `serverInfo.name`도 문자열이 `codex-mcp-server`라 이름만으로는 서드파티 패키지와 구분되지 않는다 — 항목마다 어느 쪽인지 밝혀 적는다.
 - **2026-09-06 공식 전환으로 tuannvm 서드파티 래퍼 전용 플레이북(#161·#92·#62)을 제거했다.** 그 번호를 공식 `codex-reply` 동작에 전용하지 말 것 — 래퍼는 같은 도구의 `sessionId`, 공식은 별도 도구+conversationId로 구조가 다르고 우리 표준은 둘 다 쓰지 않는다.
-- **[공식 `@openai/codex`] 모델 미지원 (ChatGPT 계정, 2026-06-04 관찰 · 2026-07-14 · 2026-09-22 갱신)**: `400 invalid_request "The '<model>' model is not supported when using Codex with a ChatGPT account"`. CLI default 가 `gpt-5.3-codex` 로 갱신됐는데 이 ChatGPT 플랜은 미지원(5.1-codex/5-codex/4o 도 거부). `model_unsupported` 로 분류·복구. **버전 핀 대신** `codex-model.sh`(후보 풀 최고버전, 2026-08-27부터 첫 호출에 사용). 2026-09-22 기준 이 계정 가용: `gpt-5.5`, `gpt-5.6-sol`, `gpt-6-astra`(최신). 새 모델이 후보 풀에 들어오면 자동 승계 — 다만 **들어오는 건 저절로가 아니다**(위 "새 모델 등록").
+- **[공식 `@openai/codex`] 모델 미지원 (ChatGPT 계정, 2026-06-04 관찰 · 2026-07-14 · 2026-09-22 · 2026-10-09 갱신)**: `400 invalid_request "The '<model>' model is not supported when using Codex with a ChatGPT account"`. CLI default 가 `gpt-5.3-codex` 로 갱신됐는데 이 ChatGPT 플랜은 미지원(5.1-codex/5-codex/4o 도 거부). `model_unsupported` 로 분류·복구. **버전 핀 대신** `codex-model.sh`(후보 풀 최고버전, 2026-08-27부터 첫 호출에 사용). 2026-10-09 기준 이 계정 노출 모델: `gpt-6-astra`(최신) · `gpt-5.6-sol`/`terra`/`luna` (숨김: `gpt-reserve`·`gpt-5.5`·`codex-auto-review`). 새 모델은 `models_cache.json`에 `list`로, 버전 숫자가 있는 이름으로 들어와 선택 순위 1위가 되면 자동 승계된다(2026-10-09부터; 그 밖의 경우와 폴백 기기는 위 "새 모델 등록").
 - **[공식 `@openai/codex`] 윈도우 — 샌드박스가 셸 실행을 통째로 차단 (2026-09-01 실측)**: restricted-token 샌드박스가 자식 프로세스 생성을 거부한다 (`CreateProcess ... Rejected("... blocked by policy")`). `read-only`에서도 **파일 읽기가 안 된다** — `disk-full-read-access`를 줘도 같고, `workspace-write`는 윈도우에서 `read-only`로 강등된다. 맥은 정상이라 플랫폼 한정. `transient` 아님 — 재시도해도 안 낫는다.
   - **해결 — 전 기기 필수**(윈도우는 이 증상 때문에, 그 밖의 기기는 표준 `codex-collab`의 `.git` 쓰기 승격 때문에 — 바로 아래 항목, 맥미니 실측·맥북 미실측. 머신 축이므로 Vault가 나르지 않는다 — 해당 기기에서 손으로 넣는다): `~/.codex/config.toml`에 `approval_policy = "on-request"` + `approvals_reviewer = "auto_review"`. 샌드박스가 막으면 승인 요청으로 올라가고 그것을 **사람 대신 모델이 심사**한다 — 팝업이 없어 무인 실행에서 승인 대기 타임아웃(`server_down`)이 나지 않는다. **샌드박스 범위는 그대로 두고 승격 심사만 모델에 맡기는 것**이다(sandbox와 승인 정책은 별개 층). **대가**: 승인된 승격 명령은 샌드박스 밖에서 돈다 — push 금지 같은 규칙은 프롬프트 지시로 지켜질 뿐 이 설정이 기술적으로 막지 않는다. CLI `--approve-for-me`와 같은 조합이지만 그 플래그는 `codex exec` 전용이라 **MCP 서버 경로에는 config로 박아야** 걸린다(MCP 실측: 팝업 없이 파일 읽기 성공, 19초).
   - **`approval_policy = "never"`로 도망가지 말 것**: 팝업은 사라지지만 Codex가 눈이 멀어 `reviewing-with-codex`의 프롬프트 다이어트(Codex가 `cwd`에서 직접 읽는다) 전제가 깨진다. 그 상태로 리뷰해야 하면 소형 산출물은 본문 인라인, 대형은 Claude가 발췌 요약해 넘긴다.
