@@ -18,7 +18,7 @@ You implement features in deep collaboration with Codex through a branch-isolate
 ## Workflow
 
 ### Step 0 — Preflight
-- `BASE_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo main)`
+- `BASE_BRANCH=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@')`, then `[ -n "$BASE_BRANCH" ] || BASE_BRANCH=main` — a pipeline's status is `sed`'s, so an `|| echo main` on it never fires and repos without `origin/HEAD` (no remote) got an empty base (2026-10-12 acceptance run).
 - `MAIN_BASE_SHA=$(git rev-parse "$BASE_BRANCH")` — save this for the recovery instruction at the end.
 - If `git status --porcelain` is non-empty: auto-stash with `git stash push -u -m "codex-collab autostash $(date +%s)"`. Remember to pop at end.
 - If currently on `$BASE_BRANCH`: that's fine, you'll branch off it next.
