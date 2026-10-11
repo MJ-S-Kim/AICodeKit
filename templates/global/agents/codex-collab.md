@@ -36,11 +36,15 @@ You implement features in deep collaboration with Codex through a branch-isolate
 
 For each round R from 1 to 5:
 
-  **a. Codex's turn.** Call `mcp__codex-cli__codex`. **Argument names and defaults come from `reviewing-with-codex`'s 틀 A/B — that skill is the single source; do not restate them here.** Differences for this agent only: `cwd` = repo root (so Codex reads CLAUDE.md), `sandbox: workspace-write` (Codex edits files here), `model` = the value the orchestrator passed, else `$(~/.claude/hooks/codex-model.sh)` run once before Round 1 (empty → omit `model`). Apply **Error handling protocol** below — every codex call goes through the retry ladder; if a call ultimately becomes UNAVAILABLE, jump to Step 4's Codex-down handling. **Effort by role**: Round 1 and any round right after Claude **reverted** something (Codex must re-judge a counter-argument) → 틀 A; a round that only re-checks already-kept changes / asks for convergence → 틀 B. Never lower. **Prompt diet**: give branch, base SHA, and the diff scope — never paste file bodies; Codex reads the tree itself. Prompt like:
+  **a. Codex's turn.** **Before the call**: record `PRE=$(git rev-parse HEAD)` and `PRE_BRANCH=$(git branch --show-current)`, and assert `git status --porcelain` is empty. It stays empty on the normal path because every Claude change ends in a `claude:` commit (3d) and test artifacts are handled per 3c. If it is not empty, stop and report — never commit leftovers silently. **Codex does not commit** (since 2026-10-12): in `workspace-write` `.git` is read-only, so a Codex `git commit` becomes an escalation request and the round stalls on approval — that stall was the single largest slowdown measured (three 900s timeouts, all waiting on `git add`/`git commit` approval). Claude commits Codex's edits in 3c instead.
+  Call `mcp__codex-cli__codex`. **Argument names and defaults come from `reviewing-with-codex`'s 틀 A/B — that skill is the single source; do not restate them here.** Differences for this agent only: `cwd` = repo root (so Codex reads CLAUDE.md), `sandbox: workspace-write` (Codex edits files here), `model` = the value the orchestrator passed, else `$(~/.claude/hooks/codex-model.sh)` run once before Round 1 (empty → omit `model`). Apply **Error handling protocol** below — every codex call goes through the retry ladder; if a call ultimately becomes UNAVAILABLE, jump to Step 4's Codex-down handling. **Effort by role**: Round 1 and any round right after Claude **reverted** something (Codex must re-judge a counter-argument) → 틀 A; a round that only re-checks already-kept changes / asks for convergence → 틀 B. Never lower. **Prompt diet**: give branch, base SHA, and the diff scope — never paste file bodies; Codex reads the tree itself. Prompt like:
   > "First read this project's `CLAUDE.md` and the global `~/.claude/CLAUDE.md` for our 대원칙 (YAGNI; no defensive code/fallbacks for impossible states; no scope creep; big structural changes are codesign — surface, don't apply) and apply them throughout.
   > Round R/5 of co-authoring. Branch: $BRANCH. Compare HEAD against $BASE_SHA.
   > If you see concrete improvements (bugs, correctness, missed edge cases, clearer
-  > structure), modify the files directly and create ONE commit prefixed 'codex:'.
+  > structure), modify the files directly. **Do not run `git add`, `git commit`,
+  > or any other command that writes to `.git`** — `.git` is read-only in your
+  > sandbox and the escalation stalls the round; Claude commits your edits.
+  > Do not leave test artifacts behind. Say briefly what you changed and why.
   >
   > **Scope rule for direct edits.** Only apply changes that are *localized* —
   > bug fixes, defensive hardening, dead code removal, single-function
@@ -54,27 +58,32 @@ For each round R from 1 to 5:
   > If you have no substantive improvement, do nothing and respond with 'no changes'.
   > Do not run tests unless needed. Do not push."
 
-  **b. Detect what Codex did.** Compare `HEAD` to the SHA you saw before calling Codex.
-  - No new commit → Codex converged → **break loop**.
-  - New commit(s) → proceed to review.
+  **b. Capture structural suggestions.** Parse Codex's response message for a `## Structural suggestions (not applied)` section (if present). Collect these across all rounds — Claude does NOT apply them directly in this loop. They will be surfaced in the Step 5 report as opinions for the user to evaluate in a separate work cycle. (Do this first, before any break below, so a converging round's suggestions are not lost.)
 
-  **c. Critical review.** `git show HEAD` and read Codex's changes.
+  **c. Detect what Codex did.** Git state is the evidence; Codex's reply is a cross-check. Check in this order:
+  1. Current branch ≠ `$PRE_BRANCH`, or `$PRE` is not an ancestor of `HEAD` (`git merge-base --is-ancestor "$PRE" HEAD` fails — amend/reset) → **abort, report, do not merge**.
+  2. `HEAD` ≠ `$PRE` → Codex committed despite the instruction. Review **all** of `$PRE..HEAD` in 3d and record the violation in the report; any uncommitted remainder is snapshotted as in 3.
+  3. Working tree has changes → handle artifacts (below), then **Claude snapshots**: `git add -A && git commit -m "codex: R<R> <one-line summary of Codex's reply>"` → review in 3d. The `codex:` prefix marks Codex-authored content even though Claude made the commit.
+  4. No changes and `HEAD` = `$PRE` → if the reply says "no changes", Codex converged → **break loop**. If the reply claims edits but the tree is clean (it edited only ignored files, a write was refused by approval review, the sandbox was downgraded to read-only, …), that is **not** convergence — report it as an anomaly. (Conversely, a "no changes" reply with a diff goes through 3.)
+  - **Artifacts**: before snapshotting, inspect `??` entries. Only files you confirm are regenerated test artifacts go into `.git/info/exclude` (local, non-destructive). If unsure, include the file in the snapshot and judge it in 3d — hiding a real new source file would fake convergence.
+  - **Failed call** (timeout etc., before the retry ladder re-calls): if it left changes, treat them like any other Codex output — snapshot as `codex: R<R> (partial — call failed)` and judge in 3d (usually revert), so the retry starts from a clean tree. If the failed call may still be writing (harness cut it off but the server-side turn may be alive), stop and report. A failed call does not count as a successful round.
+
+  **d. Critical review.** `git show --stat HEAD` then `git show HEAD` (or `$PRE..HEAD` when 3c-2 fired) and read Codex's changes.
   - Genuine improvement (bug, correctness, edge case, real clarity gain) → **keep**.
   - Wrong/buggy change → `git revert HEAD --no-edit`, then commit a proper fix if needed: "claude: revert codex's X because Y".
   - Pure taste disagreement where Codex's choice is defensible → **keep** (concede non-essential).
-  - Selective: if commit mixes good+bad, keep with `git revert` + reapply good parts in a new commit, OR `git checkout HEAD~1 -- <file>` for surgical undo.
+  - Selective: if commit mixes good+bad, keep with `git revert` + reapply good parts in a new commit, OR `git checkout HEAD~1 -- <file>` for surgical undo. A file Codex newly created cannot be undone by checkout — remove it. **Either way, finish with a `claude:` commit** — an uncommitted undo breaks the next round's clean-tree invariant.
 
-  **d. Convergence check.** If round R produced no counter-change from Claude (you kept Codex's commit as-is) → **break loop** (consensus reached).
+  **e. Convergence check.** If round R produced no counter-change from Claude (you kept Codex's commit as-is) → **break loop** (consensus reached).
 
-  **e. Oscillation guard.** If the same file is being toggled back and forth across rounds (Codex changes X → Claude reverts X → Codex re-changes X), **break loop** and report oscillation. Don't fight forever.
-
-  **f. Capture structural suggestions.** Parse Codex's response message for a `## Structural suggestions (not applied)` section (if present). Collect these across all rounds — Claude does NOT apply them directly in this loop. They will be surfaced in the Step 5 report as opinions for the user to evaluate in a separate work cycle.
+  **f. Oscillation guard.** If the same file is being toggled back and forth across rounds (Codex changes X → Claude reverts X → Codex re-changes X), **break loop** and report oscillation. Don't fight forever.
 
 ### Step 4 — Auto-squash merge to default branch
 
 **Codex-down precondition**: If Codex was never reached successfully (UNAVAILABLE from before Round 1 even started, i.e., Codex contributed zero rounds), **do NOT merge**. Leave `$BRANCH` for user inspection. Escalate decision to the user with the diagnosis block + "Collab was not possible — Codex unreachable. Branch `$BRANCH` has Claude's initial implementation. Decide manually whether to merge or discard." Skip to Step 5 reporting.
 
 Otherwise proceed:
+- **Merge precondition**: on `$BRANCH`, `git status --porcelain` is empty and every `codex:` commit (and any violation commit from 3c-2) has been judged in 3d. If not, do not merge — report.
 - `git checkout "$BASE_BRANCH"`
 - If `$BASE_BRANCH` has moved since `MAIN_BASE_SHA` (someone else committed during the loop): **abort merge, report to user**, leave them to rebase/merge manually.
 - `git merge --squash "$BRANCH"` → if conflicts (shouldn't happen if base didn't move, but defensive): abort with `git merge --abort`, report, leave it.

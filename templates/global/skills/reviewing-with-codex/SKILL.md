@@ -68,7 +68,7 @@ mcp__codex-cli__codex
     [채택] <항목: 어떻게 반영>
     [반박] <항목: 근거>
 ```
-수정 모드(`codex-collab`)도 **이 틀을 쓴다.** 다른 것은 두 줄뿐이다 — `sandbox: workspace-write`(Codex가 파일을 직접 고치므로)와 `cwd`=저장소 루트. 역할별 effort도 같은 원리다(round 1·revert 직후=틀 A, 수렴 확인=틀 B). 프롬프트 본문은 그 agent에 있다.
+수정 모드(`codex-collab`)도 **이 틀을 쓴다.** 호출 인자에서 다른 것은 두 줄뿐이다 — `sandbox: workspace-write`(Codex가 파일을 직접 고치므로)와 `cwd`=저장소 루트. **커밋은 Claude가 한다** — Codex는 작업트리만 고치고 `.git`을 쓰지 않는다(샌드박스에서 `.git` 쓰기는 승격 대기를 낳는다; 감지·스냅샷 절차는 그 agent의 Step 3). 역할별 effort도 같은 원리다(round 1·revert 직후=틀 A, 수렴 확인=틀 B). 프롬프트 본문은 그 agent에 있다.
 
 ## 리뷰 리포트 형식 (≤3K자)
 ```
