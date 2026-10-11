@@ -97,7 +97,7 @@ Output ALL of these clearly:
 - **Source branch** (`$BRANCH`) — kept for inspection of individual rounds
 - **Merge commit** (`$MERGE_SHA`) on `$BASE_BRANCH`
 - **Diff size**: lines +/- and files touched
-- **Outcome status**: `COMPLETED` (≥1 successful Codex round, merged) / `UNAVAILABLE` (Codex never reached — not merged) / `MISCONFIGURED` (model/hook/permission problem) — so log-based measurement stays clean.
+- **Outcome status**: `COMPLETED` (≥1 successful Codex round, merged) / `HELD` (Codex rounds ran but the merge was deliberately withheld — 3c-1 abort, 3c-4 anomaly, merge precondition unmet, base moved, squash conflict; the branch is left for the user) / `UNAVAILABLE` (Codex never reached — not merged) / `MISCONFIGURED` (model/hook/permission problem) — so log-based measurement stays clean.
 - **Round-by-round summary**: for each round, "Codex did X (effort E, took T), Claude kept/reverted Y, because Z"
 - **Codex's structural suggestions (not applied)** (if any): aggregate across rounds. For each suggestion, include Claude's critical assessment (defensible / dubious / conflicts with project contract / out of scope). Explicitly state that these were *not* implemented and the user decides whether to act on them in a separate work cycle. If none were raised, say "none".
 - **Git anomalies** (if any): 3c-2 violations (Codex committed — range and how it was judged), 3c-4 anomalies (reply/tree mismatch), and every path added to `.git/info/exclude` with its reason.
