@@ -49,16 +49,16 @@ return UNAVAILABLE   # 호출자가 폴백 결정
 ```
 
 ## 에러 분류 (위→아래 첫 일치)
-신호는 **래퍼 종료코드 `rc` · `stderr.txt` · `events.jsonl`**(틀이 남기는 세 파일)이다. 문구 감지는 stderr와 error 이벤트의 `message`를 본다.
+신호는 **래퍼 종료코드 `rc`**와 틀이 남기는 두 파일 **`stderr.txt` · `events.jsonl`**이다. 문구 감지는 stderr, 최상위 `error` 이벤트의 `message`, `turn.failed`의 `error.message`를 본다. **원인이 분명한 범주를 먼저** 판정하고, 남은 성공 계약 위반은 마지막 `malformed`가 받는다 — 순서가 뒤집히면 모델 거부(rc≠0·빈 `last.md`)가 소프트 실패로 새서 "조용한 진행 금지"가 깨진다.
 | 범주 | 감지 | 복구 |
 |---|---|---|
 | `auth` | "not logged in", "token expired", "unauthorized", "401" | `codex login status`. 로그아웃이면 즉시 에스컬레이트: "터미널에서 `codex login` 후 재개." 재시도 없음. |
 | `rate_limit` | "429", "rate limit", "quota", "too many requests", "usage limit" | 30s 후 1회 재시도. 계속 실패 시 "잠시 후 재개" 에스컬레이트. |
 | `input_size` | "context length", "token limit", "too long", "payload too large" | 입력 축소: 요약 + 핵심 부분만. 1회 재시도. |
 | `server_down` | `rc=124`(마감 초과) · `rc=127`/"command not found"(CLI 없음) · `ECONNREFUSED`/`ENOTFOUND`/network 문구 | ① **먼저 축소 재시도 1회** — effort↓·입력↓(124는 대개 서버가 아니라 이 호출이 무거운 것). ② 127/CLI 없음이면 `codex --version`·PATH 확인 후 에스컬레이트(설치·게이트 문제 — 아래 "CLI 게이트"). ③ 축소 호출도 **5회 상한에 포함**. |
-| `malformed` | `rc=0`인데 `turn.completed`가 없거나 `turn.failed` 있음 · 이번 시도의 `last.md`가 비었음 · 답이 엉뚱/프롬프트 불일치 | 더 구체적으로 1회 재프롬프트. 그래도면 "결과 불충분"으로 표기(소프트 실패, 에스컬레이트 안 함). **CLI를 올린 직후 반복되면** 이벤트 형식이 바뀐 것일 수 있다 — CLI 게이트 2층(행동 프로브)부터. |
 | `model_unsupported` | "not supported", "is not supported when using Codex", "model" + ("invalid_request"/"400") | **모델도 CLI도 최신을 따른다(2026-10-14~).** CLI 고정은 서버가 `client_version`으로 새 모델을 걸러 내게 만들었다(0.153.4엔 `gpt-6.1-sol` 등이 안 보였다). 모델 결정의 SSOT는 `~/.claude/hooks/codex-model.sh` — 1순위 출처는 codex가 스스로 갱신하는 **`~/.codex/models_cache.json`**: 노출 후보 중 설명에 "frontier"가 있는 모델(리뷰엔 능력 최상위 — 사용자 결정), 없으면 버전 최고→`priority`. 캐시를 못 쓰면 `config.toml` 폴백(stderr 1줄; 둘 다 없으면 빈 값=CLI default). 거부되면 ① 스크립트 출력이 비어 있었을 때만 `-m` 없이 1회 ② 수동 지정이 필요하면 오케스트레이터가 모델을 넘긴다 ③ 캐시의 `client_version`이 설치 CLI보다 낮거나 CLI가 오래됐으면 **업그레이드 + CLI 게이트**(아래), 아니면 에스컬레이트("`codex login status` 점검"). **모델 이름**을 config·스킬에 영구 고정하지 말 것. |
-| `transient` | 그 외 0이 아닌 `rc` | 사다리 재시도만. 보통 2~3회 내 해결. |
+| `transient` | 위에 안 걸린 0이 아닌 `rc` | 사다리 재시도만. 보통 2~3회 내 해결. |
+| `malformed` (마지막) | 위 어디에도 안 걸렸는데 성공 계약 위반: `rc=0`이지만 최상위 `turn.completed`가 없거나 `turn.failed`/`error`가 있음(알려진 문구 없음) · 이번 시도의 `last.md`가 비었음 · 답이 엉뚱/프롬프트 불일치 | 더 구체적으로 1회 재프롬프트. 그래도면 "결과 불충분"으로 표기(소프트 실패, 에스컬레이트 안 함). **CLI를 올린 직후 반복되면** 이벤트 형식이 바뀐 것일 수 있다 — CLI 게이트 2층(행동 프로브)부터. |
 
 ## 에스컬레이션 형식 (UNAVAILABLE 시 리포트 **최상단**)
 ```
@@ -77,19 +77,21 @@ CLI를 최신으로 따라가므로(2026-10-14~) **업그레이드가 표준을 
 
 **1층 · 플래그 게이트 (자동, 코드)** — `codex`가 있고 `codex exec --help`·`codex exec resume --help`에 표준이 쓰는 플래그 부분집합이 있는지(`lib/codex-gate.sh`). `bin/deploy --global` preflight(탈출구 `SKIP_CODEX_GATE=1`)와 `bin/check-standards`(탈출구 불인정)가 부른다 — **`Obsidian_setting` 저장소 코드가 그 기기에 `git pull`된 뒤부터 활성.** 부분집합이라 상위 버전이 플래그를 **추가**하는 건 통과한다.
 
-**2층 · 행동 프로브 (수동 — `@openai/codex`를 올린 직후 1회, 기기마다)** — 기본값과 **다른** 값을 exec·resume에 각각 주고, 세션 로그의 `turn_context`에 실제로 적용됐는지 본다. 통과하면 그 버전을 스탬프로 남긴다 — `codex-model.sh`가 스탬프와 `codex --version`이 다르면 stderr 경고를 내고, 그 경고는 리뷰 리포트로 옮겨진다(차단 아님).
+**2층 · 행동 프로브 (수동 — `@openai/codex`를 올린 직후 1회, 기기마다)** — **실제 기본값과 다른** 값을 exec·resume에 각각 주고, 세션 로그의 `turn_context`에 실제로 적용됐는지 본다. 기본값과 같은 값을 주면 플래그가 무시돼도 통과하므로 — 모델 A·B는 서로 다르고 `config.toml` 기본 모델과도 다르게, 샌드박스는 둘 다 `read-only` — exec·resume 모두 기본값이 `workspace-write`다(2026-10-14 실측, 신뢰된 저장소 기준). 유일한 안전한 비기본값이라 둘 다 같은 값이 되는데, 언젠가 resume이 설정을 **잇게** 바뀌면 resume 샌드박스 확인은 변별력을 잃는다 — 그때도 resume `-m`(B≠A) 확인은 유효하다, `-C`는 부모 cwd와 다른 디렉터리로. 통과하면 그 버전을 스탬프로 남긴다 — `codex-model.sh`가 스탬프와 `codex --version`이 다르면 stderr 경고를 내고, 그 경고는 리뷰 리포트로 옮겨진다(차단 아님).
 ```sh
-D=$(mktemp -d) && cd "$D" && git init -q && \
-A=$(jq -r '[.models[]|select(.visibility=="list").slug][0]' ~/.codex/models_cache.json) && \
-B=$(jq -r '[.models[]|select(.visibility=="list").slug][1]' ~/.codex/models_cache.json) && \
-printf 'Reply with exactly: OK\n' | codex exec -m "$A" -c model_reasoning_effort='"low"' -s read-only -C "$D" --json - > e1.jsonl && \
-T=$(jq -r 'select(.type=="thread.started").thread_id' e1.jsonl) && \
-printf 'Reply with exactly: OK\n' | codex exec resume "$T" -m "$B" -c model_reasoning_effort='"medium"' -c sandbox_mode='"workspace-write"' --json - > e2.jsonl && \
+D=$(cd "$(mktemp -d)" && pwd -P) && git -C "$D" init -q && cd "$(mktemp -d)" && \
+DEF=$(awk -F'"' '/^\[/{exit} /^[[:space:]]*model[[:space:]]*=/{print $2}' ~/.codex/config.toml) && \
+L=$(jq -r --arg d "$DEF" '[.models[]|select(.visibility=="list" and .slug!=$d).slug]|.[0:2]|join(" ")' ~/.codex/models_cache.json) && \
+A=${L%% *} && B=${L##* } && [ "$A" != "$B" ] && \
+printf 'Reply with exactly: OK\n' | ~/.claude/hooks/codex-run.sh 120 codex exec -m "$A" -c model_reasoning_effort='"low"' -s read-only -C "$D" --json - > e1.jsonl && \
+T=$(jq -r 'select(.type=="thread.started").thread_id' e1.jsonl) && cd "$D" && \
+printf 'Reply with exactly: OK\n' | ~/.claude/hooks/codex-run.sh 120 codex exec resume "$T" -m "$B" -c model_reasoning_effort='"medium"' -c sandbox_mode='"read-only"' --json - > "$OLDPWD/e2.jsonl" && cd "$OLDPWD" && \
+jq -r 'select(.type=="turn.completed").type' e1.jsonl e2.jsonl && \
 F=$(ls ~/.codex/sessions/*/*/*/*"$T".jsonl) && \
 jq -r 'select(.type=="turn_context")|.payload|[.model,.effort,(.sandbox_policy.type//.sandbox_policy),.cwd]|@tsv' "$F" && \
-echo "EXPECT: $A low read-only $D / $B medium workspace-write $D"
+echo "EXPECT: $A low read-only $D / $B medium read-only $D"
 ```
-- 두 줄이 EXPECT와 같으면 `codex --version > ~/.codex/.standard-verified-version`. 다르면 **표준을 쓰기 전에 멈추고** `reviewing-with-codex`의 틀을 새 동작에 맞게 고친 뒤 `mirror push`·배포한다. **에이전트가 즉흥으로 키를 바꿔 부르지 않는다.**
+- `turn.completed`가 두 번 나오고 두 줄이 EXPECT와 같으면 `codex --version > ~/.codex/.standard-verified-version`. 다르면 **표준을 쓰기 전에 멈추고** `reviewing-with-codex`의 틀을 새 동작에 맞게 고친 뒤 `mirror push`·배포한다. **에이전트가 즉흥으로 키를 바꿔 부르지 않는다.**
 - 프로브가 쓰는 `turn_context` 필드명(`model`·`effort`·`sandbox_policy`·`cwd`)도 바뀔 수 있다 — 출력이 비면 필드명부터 본다.
 - 메시지를 ASCII로 쓴 이유: 윈도우 콘솔(cp949)에서 한글 출력이 깨져 사유를 못 읽는다(2026-09 실측).
 
@@ -130,6 +132,6 @@ echo "EXPECT: $A low read-only $D / $B medium workspace-write $D"
 - **[공식 `@openai/codex`] 윈도우 — 샌드박스가 셸 실행을 통째로 차단 (2026-09-01 실측)**: restricted-token 샌드박스가 자식 프로세스 생성을 거부한다 (`CreateProcess ... Rejected("... blocked by policy")`). `read-only`에서도 **파일 읽기가 안 된다** — `disk-full-read-access`를 줘도 같고, `workspace-write`는 윈도우에서 `read-only`로 강등된다. 맥은 정상이라 플랫폼 한정. `transient` 아님 — 재시도해도 안 낫는다.
   - **해결 — 전 기기 필수**(윈도우는 이 증상 때문에, 그 밖의 기기는 테스트·작업공간 밖 캐시 쓰기 승격 때문에(2026-10-12 전엔 `codex-collab`의 `codex:` 커밋도 원인이었다) — 바로 아래 항목, 맥미니 실측·맥북 미실측. 머신 축이므로 Vault가 나르지 않는다 — 해당 기기에서 손으로 넣는다): `~/.codex/config.toml`에 `approval_policy = "on-request"` + `approvals_reviewer = "auto_review"`. 샌드박스가 막으면 승인 요청으로 올라가고 그것을 **사람 대신 모델이 심사**한다 — 팝업이 없어 무인 실행에서 승인 대기 타임아웃(`server_down`)이 나지 않는다. **샌드박스 범위는 그대로 두고 승격 심사만 모델에 맡기는 것**이다(sandbox와 승인 정책은 별개 층). **대가**: 승인된 승격 명령은 샌드박스 밖에서 돈다 — push 금지 같은 규칙은 프롬프트 지시로 지켜질 뿐 이 설정이 기술적으로 막지 않는다. `codex exec`도 이 config를 따른다(2026-10-14 실측: 승격 → `auto_review` 승인 → 커밋 성공 22초). **승인 키가 없으면 `codex exec`는 `approval_policy=never`로 승격을 즉시 거절**한다(14초, 대기 없음) — MCP 시절의 13분 승인 대기는 없지만 그 작업은 실패한다.
   - **`approval_policy = "never"`로 도망가지 말 것**: 팝업은 사라지지만 Codex가 눈이 멀어 `reviewing-with-codex`의 프롬프트 다이어트(Codex가 `cwd`에서 직접 읽는다) 전제가 깨진다. 그 상태로 리뷰해야 하면 소형 산출물은 본문 인라인, 대형은 Claude가 발췌 요약해 넘긴다.
-- **[공식 `@openai/codex`] 샌드박스가 정상인 기기 — `workspace-write`의 `.git`·작업공간 밖 쓰기가 승격 팝업으로 온다 (2026-09-29 맥미니 실측)**: (MCP 시절엔 `MCP server "codex-cli" requests your input` 팝업으로 왔다 — `codex exec`에선 승인 키가 없으면 즉시 거절, 있으면 `auto_review` 심사.) `workspace-write`도 **`.git`은 읽기 전용**이고(`.git/index.lock` 차단) 작업공간 밖 캐시(예: `uv` 캐시)도 막히므로, Codex의 `git` 쓰기나 테스트 실행이 `require_escalated`로 올라간다. **2026-10-12부터 `codex-collab`은 Codex에게 커밋을 시키지 않는다**(커밋은 Claude — 승격 대기가 30일간 ≈45분, 900초 타임아웃 3회 전부 `git add`/`commit` 승인 대기였다). 그래서 남은 주원인은 테스트·작업공간 밖 캐시다(`uv` 캐시 승인 606초 실측) — 승인 키는 여전히 필요하다. 승인 키가 없을 때 세션 로그상 정책은 `on-request`였고(맥미니) 그게 **사람에게** 묻는다(Codex 로그 `~/.codex/sessions/<날짜>/*.jsonl`에서 `require_escalated`·`justification`으로 확인). Claude 쪽 도구 권한(`settings.json`의 Bash 허용)과는 **별개 층**이다.
+- **[공식 `@openai/codex`] 샌드박스가 정상인 기기 — `workspace-write`의 `.git`·작업공간 밖 쓰기가 승격 팝업으로 온다 (2026-09-29 맥미니 실측)**: (MCP 시절엔 `MCP server "codex-cli" requests your input` 팝업으로 왔다 — `codex exec`에선 승인 키가 없으면 즉시 거절, 있으면 `auto_review` 심사.) `workspace-write`도 **`.git`은 읽기 전용**이고(`.git/index.lock` 차단) 작업공간 밖 캐시(예: `uv` 캐시)도 막히므로, Codex의 `git` 쓰기나 테스트 실행이 `require_escalated`로 올라간다. **2026-10-12부터 `codex-collab`은 Codex에게 커밋을 시키지 않는다**(커밋은 Claude — 승격 대기가 30일간 ≈45분, 900초 타임아웃 3회 전부 `git add`/`commit` 승인 대기였다). 그래서 남은 주원인은 테스트·작업공간 밖 캐시다(`uv` 캐시 승인 606초 실측) — 승인 키는 여전히 필요하다. MCP 시절엔 승인 키가 없을 때 세션 로그상 정책이 `on-request`였고(맥미니) 그게 **사람에게** 물었다(`codex exec`는 위처럼 즉시 거절)(Codex 로그 `~/.codex/sessions/<날짜>/*.jsonl`에서 `require_escalated`·`justification`으로 확인). Claude 쪽 도구 권한(`settings.json`의 Bash 허용)과는 **별개 층**이다.
   - 해결은 위와 같다 — `approvals_reviewer = "auto_review"`. 맥미니에서 **MCP 서버 재시작 없이** 다음 호출에 적용된 사례 1회 관측(스크래치 저장소에서 `.git` 쓰기 승격이 `auto_review`로 심사돼 커밋 성공, 팝업 없음). 확인은 "창이 안 뜬다"로 하지 않는다 — 승격이 안 생긴 라운드도 창이 안 뜬다. **실제 승격 요청 → `auto_review` 심사 → 작업 성공**을 로그로 본다.
 - **(빈칸 — 발견 시 추가)**: 패턴, 범주, 우회법.
