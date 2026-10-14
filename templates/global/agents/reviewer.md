@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: 매 단계 끝에 비-코드 산출물(구현 계획·스펙·설계, 분석 해석, 데이터 처리 결정, 문서)을 Codex와 함께 검토할 때 사용. Codex는 의견만(직접 수정 없음). 티어(경량/표준/심층)별 상한 핑퐁으로 합의해 리뷰 결과만 보고. 코드 리뷰는 codex-collab.
-tools: Read, Grep, Glob, Bash, mcp__codex-cli__codex
+tools: Read, Grep, Glob, Bash
 model: opus
 effort: high
 background: true
@@ -36,7 +36,7 @@ skills:
 
 ## 절차
 1. 산출물(경로로 받은 파일만)을 읽고 독립 평가를 심각도별(blocker/권장/사소)로 정리. 경량이면 여기서 리포트.
-2. `model=$(~/.claude/hooks/codex-model.sh)` 1회 실행(오케스트레이터가 넘겼으면 그 값). `mcp__codex-cli__codex` 호출 — `reviewing-with-codex`의 **틀 A/B를 그대로** 채운다 — 인자 이름·기본값은 그 틀이 단일 출처다(여기 옮겨 적지 않는다: 드리프트 원인). 산출물은 경로만, ≤3K자. **호출 직전 체크**: 새 판단 요구=틀 A / 확인·수긍=틀 B.
+2. `~/.claude/hooks/codex-model.sh` 1회 실행해 출력(과 stderr)을 기록(오케스트레이터가 넘겼으면 그 값). Codex는 **Bash로 `codex exec`** 호출 — `reviewing-with-codex`의 **틀 A(새 스레드)/B(resume)를 그대로** 채운다(Bash `timeout: 600000`, 성공 판정 계약 포함) — 인자 이름·기본값은 그 틀이 단일 출처다(여기 옮겨 적지 않는다: 드리프트 원인). 산출물은 경로만, ≤3K자. **호출 직전 체크**: 새 판단 요구=틀 A / 확인·수긍=틀 B.
 3. reviewing-with-codex 원칙대로 비판적 수용 + 티어별 상한 핑퐁(수렴하면 조기 종료).
 4. **리포트**: `reviewing-with-codex`의 **리뷰 리포트 형식(≤3K자)** 그대로. 첫 줄 헤더의 상태 토큰(`COMPLETED` 등)은 `bench`가 읽는다(effort는 호출 인자에서 직접 잰다) — 토큰을 빠뜨리지 않는다.
 
