@@ -35,6 +35,6 @@ argument-hint: [프로젝트 목적/설명 (선택)]
 
 **4. 워크플로우 안내.** 이후 작업은 `orchestrating-the-standard-loop`(계획→실행→위험 비례 리뷰, 인간 게이트에서만 멈춤)로 굴러가고, 단계별로 적합 agent에 위임되며 모델은 agent frontmatter가 자동 결정함을 안내한다.
 
-**4-1. 훅·MCP 점검(기계적, 1회).** `~/.claude/settings.json`에 `SubagentStop`→`codex-collab` 훅(`verify-codex-collab.sh`)이 등록돼 있는지, `claude mcp list`에 `codex-cli`가 살아 있는지 확인한다. 미등록이면 `templates/global/settings.hooks.json` 수동 병합을 안내한다 — 이게 빠지면 codex-collab이 Codex 없이 머지해도 아무도 못 잡는다(실측: Codex 0회 호출 사례 1건, 원인 미확정).
+**4-1. 훅·Codex CLI 점검(기계적, 1회).** `~/.claude/settings.json`에 `SubagentStop`→`codex-collab` 훅(`verify-codex-collab.sh`)과 표준 틀 Bash 허용(`settings.hooks.json`의 `permissions.allow`)이 들어 있는지, `codex --version`이 돌고 `~/.codex/.standard-verified-version`과 같은지(다르면 `handling-codex-errors`의 CLI 게이트 2층) 확인한다. 미등록이면 `templates/global/settings.hooks.json` 수동 병합을 안내한다 — 이게 빠지면 codex-collab이 Codex 없이 머지해도 아무도 못 잡는다(실측: Codex 0회 호출 사례 1건, 원인 미확정).
 
 **5. 마무리.** 프로젝트가 성숙해 좋은 설정이 쌓이면 AICodeKit의 `capture <경로>`로 Vault `archive/`에 수집해 두면 나중에 전역 표준 고도화(증류)에 쓰인다고 안내한다.
