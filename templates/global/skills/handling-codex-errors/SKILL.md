@@ -77,11 +77,11 @@ CLI를 최신으로 따라가므로(2026-10-14~) **업그레이드가 표준을 
 
 **1층 · 플래그 게이트 (자동, 코드)** — `codex`가 있고 `codex exec --help`·`codex exec resume --help`에 표준이 쓰는 플래그 부분집합이 있는지(`lib/codex-gate.sh`). `bin/deploy --global` preflight(탈출구 `SKIP_CODEX_GATE=1`)와 `bin/check-standards`(탈출구 불인정)가 부른다 — **`Obsidian_setting` 저장소 코드가 그 기기에 `git pull`된 뒤부터 활성.** 부분집합이라 상위 버전이 플래그를 **추가**하는 건 통과한다.
 
-**2층 · 행동 프로브 (수동 — `@openai/codex`를 올린 직후 1회, 기기마다)** — **실제 기본값과 다른** 값을 exec·resume에 각각 주고, 세션 로그의 `turn_context`에 실제로 적용됐는지 본다. 기본값과 같은 값을 주면 플래그가 무시돼도 통과하므로 — 모델 A·B는 서로 다르고 `config.toml` 기본 모델과도 다르게, 샌드박스는 둘 다 `read-only` — exec·resume 모두 기본값이 `workspace-write`다(2026-10-14 실측, 신뢰된 저장소 기준). 유일한 안전한 비기본값이라 둘 다 같은 값이 되는데, 언젠가 resume이 설정을 **잇게** 바뀌면 resume 샌드박스 확인은 변별력을 잃는다 — 그때도 resume `-m`(B≠A) 확인은 유효하다, `-C`는 부모 cwd와 다른 디렉터리로. 통과하면 그 버전을 스탬프로 남긴다 — `codex-model.sh`가 스탬프와 `codex --version`이 다르면 stderr 경고를 내고, 그 경고는 리뷰 리포트로 옮겨진다(차단 아님).
+**2층 · 행동 프로브 (수동 — `@openai/codex`를 올린 직후 1회, 기기마다)** — **실제 기본값과 다른** 값을 exec·resume에 각각 주고, 세션 로그의 `turn_context`에 실제로 적용됐는지 본다. 기본값과 같은 값을 주면 플래그가 무시돼도 통과하므로 — 모델 A·B는 서로 다르고 기본 모델과도 다르게(목록 **끝**의 두 개 — CLI 내장 기본값은 설정에 안 보여 목록 앞쪽 최신 모델일 수 있다: 2026-10-19 0.163.0 첫 프로브에서 A가 기본값 `gpt-6-astra`와 같아 exec `-m` 확인이 변별력을 잃었다), 샌드박스는 둘 다 `read-only` — exec·resume 모두 기본값이 `workspace-write`다(2026-10-14 실측, 신뢰된 저장소 기준). 유일한 안전한 비기본값이라 둘 다 같은 값이 되는데, 언젠가 resume이 설정을 **잇게** 바뀌면 resume 샌드박스 확인은 변별력을 잃는다 — 그때도 resume `-m`(B≠A) 확인은 유효하다, `-C`는 부모 cwd와 다른 디렉터리로. 통과하면 그 버전을 스탬프로 남긴다 — `codex-model.sh`가 스탬프와 `codex --version`이 다르면 stderr 경고를 내고, 그 경고는 리뷰 리포트로 옮겨진다(차단 아님).
 ```sh
 D=$(cd "$(mktemp -d)" && pwd -P) && git -C "$D" init -q && cd "$(mktemp -d)" && \
 DEF=$(awk -F'"' '/^\[/{exit} /^[[:space:]]*model[[:space:]]*=/{print $2}' ~/.codex/config.toml) && \
-L=$(jq -r --arg d "$DEF" '[.models[]|select(.visibility=="list" and .slug!=$d).slug]|.[0:2]|join(" ")' ~/.codex/models_cache.json) && \
+L=$(jq -r --arg d "$DEF" '[.models[]|select(.visibility=="list" and .slug!=$d).slug]|.[-2:]|join(" ")' ~/.codex/models_cache.json) && \
 A=${L%% *} && B=${L##* } && [ "$A" != "$B" ] && \
 printf 'Reply with exactly: OK\n' | ~/.claude/hooks/codex-run.sh 120 codex exec -m "$A" -c model_reasoning_effort='"low"' -s read-only -C "$D" --json - > e1.jsonl && \
 T=$(jq -r 'select(.type=="thread.started").thread_id' e1.jsonl) && cd "$D" && \
