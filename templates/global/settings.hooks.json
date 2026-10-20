@@ -15,6 +15,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/auto-update-status.sh"
+          }
+        ]
+      }
     ]
   },
   "env": {
