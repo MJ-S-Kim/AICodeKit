@@ -25,7 +25,7 @@
 # stdout 마지막 줄 = `PROBE <코드> <한 줄 사유>`. 메시지는 ASCII — 윈도우 콘솔(cp949)에서 한글이 깨진다.
 #
 # 이식성: macOS 기본 bash 3.2 에서 돈다(mapfile·연관배열 없음). jq 는 -b(윈도우 jq.exe 의 CRLF 방지).
-# 윈도우는 미실측 — 특히 turn_context.cwd 가 네이티브 경로로 찍힐 것으로 보고 cygpath -w 로 기대값을 바꾼다.
+# 윈도우: turn_context.cwd 는 네이티브 경로(C:\...)로 찍힌다(2026-11-02 실측) — cygpath -w 로 기대값을 바꾼다.
 set -euo pipefail
 
 HOOKS="$HOME/.claude/hooks"
@@ -136,13 +136,15 @@ shopt -u nullglob
 [ "${#files[@]}" -eq 1 ] || done_with 30 "session log for thread $thread: found ${#files[@]} files (expected 1)"
 
 # sandbox_policy 는 객체({type}) 또는 문자열일 수 있다. 빠진 필드는 빈 칸으로 남겨 아래에서 실패시킨다.
+# @tsv 가 아니라 join("\t") — @tsv 는 \ 를 \\ 로 이스케이프해 윈도우 cwd(C:\...)가 기대값과 어긋난다
+# (2026-11-02 윈도우 첫 실행에서 값은 다 맞는데 10 으로 떨어졌다). 필드에 탭이 들어갈 일은 없다.
 got=()
 while IFS= read -r line; do
   got+=("$line")
 done < <(jq -b -R -r 'fromjson? | select(type == "object" and .type == "turn_context") | .payload
     | [(.model // ""), (.effort // ""),
        ((if (.sandbox_policy | type) == "object" then .sandbox_policy.type else .sandbox_policy end) // "" | tostring),
-       (.cwd // "")] | @tsv' "${files[0]}" 2>/dev/null || true)
+       (.cwd // "")] | join("\t")' "${files[0]}" 2>/dev/null || true)
 
 exp1="$(printf '%s\t%s\t%s\t%s' "$model_a" low read-only "$expect_cwd")"
 exp2="$(printf '%s\t%s\t%s\t%s' "$model_b" medium read-only "$expect_cwd")"
