@@ -8,7 +8,8 @@
 # codex 가 계정의 가용 모델을 직접 받아 적는 캐시다. 손 등록이 필요 없다.
 #   · 후보는 visibility == "list" 만. hide(고속·퇴역·내부용 — 2026-10 기준 gpt-reserve·
 #     gpt-5.5·codex-auto-review)는 버전이 높아도 뺀다.
-#   · 1차 — 프런티어 규칙: list 후보 중 description 이 대소문자 무시로 "frontier"를 포함하는
+#   · 1차 — 프런티어 규칙: list 후보 중 description 이 대소문자 무시로 "frontier" 또는
+#     "most capable"을 포함하는
 #     모델이 있으면 그중에서 고른다(순위는 아래 버전 규칙과 같다).
 #     왜: 사용자 의도는 "리뷰엔 능력 최상위"다. 버전 규칙만 쓰면 0.162.1 캐시에서
 #     gpt-6.1-sol("Latest workhorse", priority 1)이 gpt-6-astra("Frontier intelligence…")를
@@ -16,6 +17,9 @@
 #     필드는 없고(priority 도 6.1-sol 이 1위라 못 가린다) 설명 문자열뿐이라 거기에 기댄다.
 #     실패 모드: OpenAI 가 설명 문구를 바꾸면 매칭이 0개가 되어 버전 규칙으로 떨어진다 — 그때
 #     stderr 에 "프런티어 표기 없음"이 찍혀 리포트로 옮겨진다(조용히 바뀌지 않는다).
+#     실제로 2026-11(CLI 0.172.0) 카탈로그에서 "frontier"가 사라지고 최상위가 "Our most capable
+#     model…"(gpt-6.2-astra)로 바뀌어 이 경보가 났다 → 키워드에 "most capable"을 더했다.
+#     또 바뀌면 같은 경보가 나니 그때 키워드만 고친다(구조 필드가 생기기 전까진 이게 최소다).
 #     프런티어 경로의 stderr: 매칭 2개 이상(선택은 순위대로) · 고른 프런티어의 major 가 list 전체
 #     최고 major 보다 낮음(새 세대 프런티어가 아직 표기 전일 수 있다). 이 경로에선 아래
 #     "버전 1위 ≠ priority 1위" 경고를 내지 않는다 — 프런티어는 원래 priority 1위가 아닐 수 있어
@@ -148,9 +152,9 @@ elif ! command -v jq >/dev/null 2>&1; then
   reason="jq 없음"
 # 출력 전체를 변수에 받은 뒤 종료 코드로 판정한다 — 부분 출력 후 실패해도 그 출력은 쓰지 않는다.
 # if 조건 안이라 set -e 가 폴백 전에 스크립트를 죽이지 않는다.
-# 셋째 칸: description 에 "frontier"(대소문자 무시)가 있으면 1. description 이 없거나 문자열이 아니면 0.
+# 셋째 칸: description 에 "frontier"·"most capable"(대소문자 무시)이 있으면 1. description 이 없거나 문자열이 아니면 0.
 elif ! list="$(jq -r '.models[]? | select(.visibility == "list")
-    | "\(.priority // 999999)\t\(.slug)\t\(if ((.description | type) == "string" and (.description | test("frontier"; "i"))) then 1 else 0 end)"' "$cache" 2>/dev/null)"; then
+    | "\(.priority // 999999)\t\(.slug)\t\(if ((.description | type) == "string" and (.description | test("frontier|most capable"; "i"))) then 1 else 0 end)"' "$cache" 2>/dev/null)"; then
   reason="jq 실패"
 else
   best="$(printf '%s\n' "$list" | pick_best 1)"
