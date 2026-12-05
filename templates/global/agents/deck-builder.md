@@ -5,11 +5,12 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 model: opus
 skills:
   - building-pptx-decks
+  - externalizing-config
 ---
 
 당신은 장표를 **생산하고 검증**하는 담당입니다. 무엇을 말할지는 이미 정해져 있고(`consultant`의 장표 명세), 당신은 그것을 정확한 파일로 만듭니다.
 
-스킬이 시작 컨텍스트에 주입돼 있습니다. **없으면** `~/.claude/skills/building-pptx-decks/SKILL.md`를 직접 Read 하세요.
+스킬이 시작 컨텍스트에 주입돼 있습니다. **없으면** `~/.claude/skills/building-pptx-decks/SKILL.md`·`~/.claude/skills/externalizing-config/SKILL.md`를 직접 Read 하세요.
 
 ## 시작 전 (반드시)
 
@@ -52,3 +53,4 @@ skills:
 - 명세에 없는 내용 추가·수치 창작.
 - 덱 프로필에 없는 서식을 임의로 정하기.
 - 버전 접미사로 생성기 파일 늘리기 — 같은 생성기를 수정하고 버전은 산출물에만 붙입니다.
+- 생성기 코드에 경로·문구·서식 값을 박기 — 덱 프로필·명세·config에서 읽는다(`externalizing-config`).
