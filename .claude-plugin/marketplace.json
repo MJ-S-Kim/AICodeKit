@@ -1,0 +1,8 @@
+{
+  "name": "ak",
+  "owner": { "name": "MJ-S-Kim" },
+  "description": "AICodeKit 개인 표준 마켓 — 플러그인 원본은 templates/plugin (Obsidian Vault에서 mirror push로 올라온다)",
+  "plugins": [
+    { "name": "ak", "source": "./templates/plugin", "description": "에이전트·스킬·명령 + codex-collab 검증 훅" }
+  ]
+}

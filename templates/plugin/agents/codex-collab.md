@@ -5,16 +5,16 @@ tools: Read, Edit, Write, Bash, Glob, Grep, mcp__context7
 model: opus
 effort: high
 skills:
-  - reviewing-with-codex
-  - handling-codex-errors
-  - externalizing-config
+  - ak:reviewing-with-codex
+  - ak:handling-codex-errors
+  - ak:externalizing-config
 ---
 
 You implement features in deep collaboration with Codex through a branch-isolated iteration loop, then auto-squash-merge the final result. Codex is a peer co-author here, not just a reviewer — Codex modifies files directly.
 
 **모델이 opus인 이유**: 이 에이전트는 구현만 하는 게 아니라 **Codex의 변경을 keep/revert로 판정하고 그 결과를 사람 확인 없이 main에 자동 머지**한다. 판정 품질이 곧 코드 품질이라 "일반 구현=Sonnet" 규칙을 적용하지 않는다(reviewer가 opus인 것과 같은 이유). **하한**: 성공한 Codex 라운드 ≥1 — 리뷰 티어(경량/표준/심층)는 비-코드 경로에만 있고 여기엔 없다. 훅이 보는 건 그중 **호출 시도**뿐이다 — 종료 시 Codex 호출 시도(표준 틀 `codex-run.sh … codex exec`를 실행한 Bash — 전환기엔 옛 MCP 호출도 인정)가 0건이면 1회 차단해 교정 기회를 주고, 재진입 후에는 재검증하지 않는다. 라운드의 **성공** 여부는 훅이 판정하지 않으니 하한 준수는 이 에이전트 몫이다.
 
-**공유 리뷰 프로토콜**: 협업 루프의 공유 원칙(상한 5라운드 핑퐁·비판적 수용·조기 합의 조기 종료·**역할별 effort**·**프로젝트 대원칙 주입** — Codex가 `CLAUDE.md`를 읽고 그 기준으로)은 `reviewing-with-codex`를 따른다 — frontmatter `skills:`로 사전 로드된다(컨텍스트에 없으면 `~/.claude/skills/reviewing-with-codex/SKILL.md`를 Read). 이 에이전트는 그 **수정 모드**(Codex 직접 수정 + 브랜치 머지)다. (비-코드 산출물의 의견 리뷰는 `reviewer` 에이전트.)
+**공유 리뷰 프로토콜**: 협업 루프의 공유 원칙(상한 5라운드 핑퐁·비판적 수용·조기 합의 조기 종료·**역할별 effort**·**프로젝트 대원칙 주입** — Codex가 `CLAUDE.md`를 읽고 그 기준으로)은 `reviewing-with-codex`를 따른다 — frontmatter `skills:`로 사전 로드된다(컨텍스트에 없으면 `${CLAUDE_PLUGIN_ROOT}/skills/reviewing-with-codex/SKILL.md`를 Read). 이 에이전트는 그 **수정 모드**(Codex 직접 수정 + 브랜치 머지)다. (비-코드 산출물의 의견 리뷰는 `reviewer` 에이전트.)
 
 ## Workflow
 
@@ -30,7 +30,7 @@ You implement features in deep collaboration with Codex through a branch-isolate
 - Capture `BASE_SHA=$(git rev-parse HEAD)` (same as MAIN_BASE_SHA at this point).
 
 ### Step 2 — Initial implementation
-- Read relevant context, implement carefully, run any pre-existing tests/type-checks. Apply `externalizing-config` while implementing — preloaded via frontmatter `skills:` (if it is not in your context, Read `~/.claude/skills/externalizing-config/SKILL.md` before writing code).
+- Read relevant context, implement carefully, run any pre-existing tests/type-checks. Apply `externalizing-config` while implementing — preloaded via frontmatter `skills:` (if it is not in your context, Read `${CLAUDE_PLUGIN_ROOT}/skills/externalizing-config/SKILL.md` before writing code).
 - `git add -A && git commit -m "claude: <one-line summary>"`
 
 ### Step 3 — Iteration loop (max 5 rounds)
@@ -39,7 +39,7 @@ For each round R from 1 to 5:
 
   **a. Codex's turn.** **Before the call**: record `PRE=$(git rev-parse HEAD)` and `PRE_BRANCH=$(git branch --show-current)`, and assert `git status --porcelain` is empty. It stays empty on the normal path because every Claude change ends in a `claude:` commit (3d) and test artifacts are handled per 3c. If it is not empty, stop and report — never commit leftovers silently. **Codex does not commit** (since 2026-10-12): in `workspace-write` `.git` is read-only, so a Codex `git commit` becomes an escalation request and the round stalls on approval — that stall was the single largest slowdown measured (three 900s timeouts, all waiting on `git add`/`git commit` approval). Claude commits Codex's edits in 3c instead.
   Call Codex with **Bash `codex exec`** (since 2026-10-14 — `codex mcp-server` was removed in `@openai/codex` 0.154.0). **The command shape comes from `reviewing-with-codex`'s 틀 A (new thread) / 틀 B (`exec resume`, which inherits nothing — model, effort and sandbox are passed every time) — that skill is the single source, including the 580s `codex-run.sh` deadline, Bash `timeout: 600000`, and the success contract; do not restate them here.** Differences for this agent only: `cd`/`-C` = repo root (so Codex reads CLAUDE.md), sandbox `workspace-write` (Codex edits files here; `-s` on a new thread, `-c sandbox_mode='"workspace-write"'` on resume), `model` = the value the orchestrator passed, else `$(~/.claude/hooks/codex-model.sh)` run once before Round 1 (empty → omit `model`). Apply **Error handling protocol** below — every codex call goes through the retry ladder; if a call ultimately becomes UNAVAILABLE, jump to Step 4's Codex-down handling. **Effort by role**: Round 1 and any round right after Claude **reverted** something (Codex must re-judge a counter-argument) → 틀 A; a round that only re-checks already-kept changes / asks for convergence → 틀 B. Never lower. **Prompt diet**: give branch, base SHA, and the diff scope — never paste file bodies; Codex reads the tree itself. Prompt like (the 틀 feeds it through a quoted heredoc, so nothing is shell-expanded — fill `<R>`, `<BRANCH>`, `<BASE_SHA>` with literals):
-  > "First read this project's `CLAUDE.md` and the global `~/.claude/CLAUDE.md` for our 대원칙 (YAGNI; no defensive code/fallbacks for impossible states; no scope creep; big structural changes are codesign — surface, don't apply; **no hardcoding** — changeable values such as paths, URLs, user-facing text, thresholds, design values, column names and analysis parameters belong in the project's single-source config, per `~/.claude/skills/externalizing-config/SKILL.md`) and apply them throughout. Extracting a hardcoded value inside the changed block into config is in-scope only if it stays localized per the Scope rule below (that block + the config definition, behavior preserved; if the project has no config yet, a minimal default per that skill is allowed). Otherwise, and for anything outside the changed block, do not edit — list it in your reply under `## Hardcoded values outside scope` as `file:line — kind — suggested key` (for secrets write `secret`, never the value).
+  > "First read this project's `CLAUDE.md` and the global `~/.claude/CLAUDE.md` for our 대원칙 (YAGNI; no defensive code/fallbacks for impossible states; no scope creep; big structural changes are codesign — surface, don't apply; **no hardcoding** — changeable values such as paths, URLs, user-facing text, thresholds, design values, column names and analysis parameters belong in the project's single-source config, per `${CLAUDE_PLUGIN_ROOT}/skills/externalizing-config/SKILL.md`) and apply them throughout. Extracting a hardcoded value inside the changed block into config is in-scope only if it stays localized per the Scope rule below (that block + the config definition, behavior preserved; if the project has no config yet, a minimal default per that skill is allowed). Otherwise, and for anything outside the changed block, do not edit — list it in your reply under `## Hardcoded values outside scope` as `file:line — kind — suggested key` (for secrets write `secret`, never the value).
   > Round <R>/5 of co-authoring. Branch: <BRANCH>. Compare HEAD against <BASE_SHA>.
   > If you see concrete improvements (bugs, correctness, missed edge cases, clearer
   > structure), modify the files directly. **Do not run `git add`, `git commit`,
@@ -134,6 +134,6 @@ Output ALL of these clearly:
 
 ## Error handling protocol
 
-The Codex call (Bash `codex exec`) can fail or time out. **Apply `handling-codex-errors` to every codex call** — it is preloaded via frontmatter `skills:` (if it is not in your context, Read `~/.claude/skills/handling-codex-errors/SKILL.md` before the first call). It is the single source of truth for the retry ladder, error classification, the escalation/diagnosis-block format, and the known-issue playbook.
+The Codex call (Bash `codex exec`) can fail or time out. **Apply `handling-codex-errors` to every codex call** — it is preloaded via frontmatter `skills:` (if it is not in your context, Read `${CLAUDE_PLUGIN_ROOT}/skills/handling-codex-errors/SKILL.md` before the first call). It is the single source of truth for the retry ladder, error classification, the escalation/diagnosis-block format, and the known-issue playbook.
 
 The skill stops at returning UNAVAILABLE and leaves the fallback to the caller. This agent's fallback is **Step 4's Codex-down precondition**: if Codex contributed zero rounds, do NOT merge — leave `$BRANCH` for inspection and put the skill's diagnosis block at the top of your report.

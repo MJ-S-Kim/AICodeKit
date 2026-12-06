@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SubagentStop": [
+      {
+        "matcher": "ak:codex-collab",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/verify-codex-collab.sh\"",
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  }
+}

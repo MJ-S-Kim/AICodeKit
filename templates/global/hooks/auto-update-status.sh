@@ -89,7 +89,7 @@ main() {
         ([($s.standards.behind // {}) | to_entries[] | select((.value | type) == "number" and .value > 0)
           | "\(.key) \(.value)커밋"] as $b
          | if ($b | length) == 0 then empty else
-             "새 표준 있음(마지막 확인 시 \($b | join(", "))) — "
+             "새 표준 있음(마지막 확인 시 \($b | join(", ")) — 미러는 global 변경만 셈) — "
              + (if $conf.platform == "windows" then "git pull && bin/deploy --global"
                 elif $conf.platform == "darwin" then "git pull && bin/mirror pull && bin/deploy --global"
                 else "맥: git pull && bin/mirror pull && bin/deploy --global / 윈도우: git pull && bin/deploy --global" end)

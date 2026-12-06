@@ -581,7 +581,7 @@ cli_stage() {
 # 덧붙인다(대체하면 윈도우 한글 홈 우회 설정이 날아간다). 실패는 standards.error 에 기록만 한다.
 # fetch 가 실패해도 남은 원격 추적 ref 로 센 값을 적는다 — 훅 문구가 "마지막 확인 시"인 이유.
 standards_stage() {
-  local n i name dir branch remote ssh cnt errs="" behind='{}'
+  local n i name dir branch remote ssh cnt errs="" behind='{}' pathspec
   n=$(conf_get '.standards_repos // [] | length')
   for ((i = 0; i < n; i++)); do
     name=$(conf_get ".standards_repos[$i].name")
@@ -600,7 +600,11 @@ standards_stage() {
       git -C "$dir" fetch --quiet "$remote" >>"$LOG" 2>&1; then
       errs="$errs$name: fetch 실패; "
     fi
-    if cnt=$(git -C "$dir" rev-list --count "refs/heads/$branch..$branch@{upstream}" 2>>"$LOG"); then
+    # 미러는 templates/global 변경만 센다 — templates/plugin 은 플러그인 자동 업데이트로 이미 받으므로
+    # 세면 받을 것도 없는데 "deploy 하라"는 알림이 뜬다. 이름으로 고르는 상수라 conf 갱신이 필요 없다.
+    pathspec=()
+    if [ "$name" = "templates-mirror" ]; then pathspec=(-- templates/global); fi
+    if cnt=$(git -C "$dir" rev-list --count "refs/heads/$branch..$branch@{upstream}" ${pathspec[@]+"${pathspec[@]}"} 2>>"$LOG"); then
       behind=$(jq -b -c -n --argjson b "$behind" --arg k "$name" --argjson v "$cnt" '$b + {($k): $v}')
     else
       errs="$errs$name: 커밋 수 계산 실패; "

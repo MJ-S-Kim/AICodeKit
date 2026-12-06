@@ -108,7 +108,7 @@ description: 컨설팅 산출물(장표·보고서·대시보드)의 논리 구�
 한 줄 = `- <표현> — <사유> / 대체: <대체어>`. 첫 ` — ` 앞이 검사 대상 표현이다(` — `가 없으면 줄 전체). **여기에 예시 내용은 두지 않는다** — 실제 표현은 각 프로젝트 프로필에만 있다.
 - **등재 조건: 사용자가 "쓰지 마 / 금지 / 싫어한다"고 명시했을 때만.** "어색해요" 같은 단순 거절은 그 자리의 문제일 수 있으니 등재하지 않고 고쳐 쓴다.
 - **등재 주체·시점: 그 금지가 나온 응답 안에서, 그 말을 받은 쪽(메인 세션이든 `consultant`든)이 `docs/deck-profile.md`의 `## 금기어`에 한 줄 append하고 "금기어 등재: X"로 고지한다.** 다음 턴으로 미루지 않는다 — 미루면 잊힌다(실측: 여러 번 금지된 표현이 계속 나왔다).
-- **검사는 기계로, 추출기는 하나로**: 문안·명세 파일도 pptx도 `check_deck.py`의 같은 파서가 검사한다 — 마크다운은 `python3 ~/.claude/skills/building-pptx-decks/check_deck.py --banned docs/deck-profile.md --text <파일.md>`, pptx는 `check_deck.py <파일.pptx> --banned docs/deck-profile.md`. 위반=exit 1, 프로필·절이 없으면 exit 2(설정 오류를 조용히 통과시키지 않는다). 전달 전 1회.
+- **검사는 기계로, 추출기는 하나로**: 문안·명세 파일도 pptx도 `check_deck.py`의 같은 파서가 검사한다 — 마크다운은 `python3 ${CLAUDE_PLUGIN_ROOT}/skills/building-pptx-decks/check_deck.py --banned docs/deck-profile.md --text <파일.md>`, pptx는 `check_deck.py <파일.pptx> --banned docs/deck-profile.md`. 위반=exit 1, 프로필·절이 없으면 exit 2(설정 오류를 조용히 통과시키지 않는다). 전달 전 1회.
 - 동의어로 살짝 바꿔 되살리는 것은 회피가 아니라 위반이다(기계 검사 밖 — 사람과 reviewer가 본다).
 
 ### C-2. `## 헤드메시지 예시`

@@ -1,5 +1,6 @@
 #!/bin/bash
-# SubagentStop hook for the codex-collab agent (registered with matcher "codex-collab").
+# SubagentStop hook for the codex-collab agent — registered by the ak plugin's hooks/hooks.json
+# with matcher "ak:codex-collab" (exact match: a bare "codex-collab" never fires for the plugin agent).
 # Verifies the agent actually engaged Codex, i.e. emitted at least one real tool_use
 # that calls Codex. Without one, the collaboration loop never happened.
 # Two call paths count, because during the MCP -> `codex exec` migration machines are

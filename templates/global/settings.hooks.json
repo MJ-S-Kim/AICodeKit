@@ -5,17 +5,6 @@
     ]
   },
   "hooks": {
-    "SubagentStop": [
-      {
-        "matcher": "codex-collab",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/verify-codex-collab.sh"
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "startup|resume",
@@ -30,5 +19,14 @@
   },
   "env": {
     "MCP_TOOL_TIMEOUT": "900000"
+  },
+  "extraKnownMarketplaces": {
+    "ak": {
+      "source": {
+        "source": "github",
+        "repo": "MJ-S-Kim/AICodeKit"
+      },
+      "autoUpdate": true
+    }
   }
 }
