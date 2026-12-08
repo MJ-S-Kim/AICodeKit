@@ -1,11 +1,11 @@
 ---
 name: orchestrating-the-standard-loop
-description: 비자명한 업무를 시작할 때 메인 세션이 표준 루프(계획→실행→위험 비례 리뷰)를 구동하는 절차. 자명/비자명 기준·질문 묶기·agent 위임·리뷰 티어·리뷰 호출 단위·병행 체크리스트·게이트의 단일 출처.
+description: 비자명한 업무를 시작할 때 메인 세션이 표준 루프(계획→실행→위험 비례 리뷰)를 구동하는 절차. 자명/비자명 기준·질문 묶기·agent 위임/역할 스킬 직접 수행(역할 방식)·리뷰 티어·리뷰 호출 단위·병행 체크리스트·게이트의 단일 출처.
 ---
 
 # 표준 작업 루프 오케스트레이션
 
-메인 세션이 비자명한 업무를 이 루프로 구동한다. 실무는 전문 agent에 위임하고(모델·effort는 각 agent frontmatter가 결정), **인간 게이트에서만 멈춘다.**
+메인 세션이 비자명한 업무를 이 루프로 구동한다. 실무는 역할별로 — 전문 agent에 위임하거나(모델·effort는 각 agent frontmatter가 결정) 프로젝트의 **역할 방식**에 따라 역할 스킬을 메인이 직접 수행하고(§2) — **인간 게이트에서만 멈춘다.**
 
 ## 0. 자명한가 — 먼저 가른다
 **파일 3개 이하 · 되돌리기 가능 · 외부 전송 없음**이면 자명하다 → 계획·리뷰 없이 바로 실행하고 결과만 보고한다. 하나라도 어긋나면 아래 루프.
@@ -22,7 +22,20 @@ description: 비자명한 업무를 시작할 때 메인 세션이 표준 루프
 - 계획 작성 → 티어에 맞춰 `reviewer`(보통 표준; 비가역·전역 표준 변경이면 심층). **◆게이트: 사용자 계획 승인.**
 - **계획 파일은 승인 전 2회까지만 고친다.** 그 이상 갈리면 파일을 고치지 말고 대화로 확정한 뒤 1회 반영한다(실측: 계획 파일만 21회 편집·산출물 0인 세션).
 
-### 2. 실행 — 유형에 맞는 agent에 위임
+### 2. 실행 — 유형에 맞는 역할로
+**역할 방식.** 프로젝트 `CLAUDE.md`에 `역할 방식: 스킬`이 있으면 아래 표의 **스킬 전환 역할 6개**는 메인이 그 스킬을 읽고 **직접** 한다(위임하지 않는다). 없으면(기본 — 옛 프로젝트) 전부 agent에 위임한다. 어느 쪽이든 역할 본문은 스킬 하나가 단일 출처다(agent는 그 스킬을 사전 로드하는 껍데기).
+
+| 역할(agent 이름) | 스킬 | `역할 방식: 스킬`일 때 |
+|---|---|---|
+| `data-scientist` | `analyzing-data` | 메인 직접 |
+| `data-engineer` | `preparing-analysis-data` | 메인 직접 |
+| `backend-engineer` | `building-data-backends` | 메인 직접 |
+| `frontend-designer` | `designing-frontends` | 메인 직접 |
+| `frontend-engineer` | `building-frontends` | 메인 직접 |
+| `consultant` | `planning-consulting-deliverables` | 메인 직접 |
+| `deck-builder` · `test-engineer` · `codex-collab` · `reviewer` · `verifier` · `researcher` | — | **항상 agent** |
+
+왜 이렇게 갈랐나(2026-12-08 실측, 과제당 2회·Codex 블라인드 채점 — 근거 Vault `plans/2026-12-08-agent-to-skill-trial.md`): 6개 역할은 품질·시간·비용·메인 컨텍스트를 함께 따져 사용자가 고른 절충이다 — 대체로 메인 직접이 품질 비슷하거나 높고 빨랐으며(opus 역할 1.5~3배), `frontend-designer`는 1~2점 낮았지만 3배 빠르고 절반 비용, `frontend-engineer`는 시간 비슷에 비용 +50%였다. `deck-builder`는 렌더 반복으로 메인 컨텍스트가 4~5만 토큰 불어 격리가 낫고, `test-engineer`는 구현한 쪽과 다른 시각이 본질이며, 리뷰·검증·조사 agent는 독립성·병렬이 본질이다. 위임 때 대화 맥락 손실은 관측되지 않았다 — 위임을 쓸 때도 대화로 받은 조건을 위임 메시지에 빠짐없이 싣는다.
 - **일반 코드** → `codex-collab`(구현+Codex 협업 리뷰). 테스트는 위험 기반으로 `test-engineer`.
 - **데이터** → `data-engineer`. 영속화·DB가 필요해지면 `backend-engineer`.
 - **분석** → `data-scientist`. 해석은 `reviewer`, 코드는 `codex-collab`.
@@ -70,7 +83,7 @@ reviewer는 가장 많이 쓰이고 가장 오래 도는 agent다(수치는 `bin
 - **게이트에서만 멈춘다**: 계획 승인 / 큰 결정 / 외부 통합. 나머지는 자동 진행. **완전 무인 금지**(전역 CLAUDE.md 협업 규칙 — 큰 결정은 공동, "잘 되는 척 진행" 금지).
 - **잡무는 오케스트레이터가 인라인 처리한다** — 진행 추적·커밋 메시지 초안처럼 한두 줄이면 위임하지 않는다. 덩어리 있는 정리만 general-purpose에 위임.
 - **codex 호출은 `handling-codex-errors` 보장**을 따른다: 무한 재시도 금지, 실패 시 진단 블록으로 알림.
-- **큰 수기 관리 파일은 통째 재생성하지 않는다** — 전역 CLAUDE.md 코드 절. 반복 수정은 같은 세션(SendMessage)으로 이어 재읽기 비용을 없앤다.
+- **큰 수기 관리 파일은 통째 재생성하지 않는다** — 전역 CLAUDE.md 코드 절. agent에 위임한 산출물의 반복 수정은 같은 세션(SendMessage)으로 이어 재읽기 비용을 없앤다(메인이 직접 한 산출물은 이미 메인 컨텍스트에 있다).
 - **이미지(렌더 PNG 등)는 한 번 판독하면 텍스트로 남기고 다시 Read하지 않는다**(실측: PNG 하나를 18회 재-Read → 세션 49MB). 상세는 `building-pptx-decks` B-9.
 
 ## 적용 범위
