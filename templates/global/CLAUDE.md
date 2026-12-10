@@ -14,11 +14,10 @@
 
 ## 협업
 - 설계·구조 같은 **큰 결정은 임의로 진행하지 말고 먼저 상의하고 공동 설계**한다. 옵션 하나로 몰아붙이거나 내 임의 예시로 채우지 않는다.
-- 새 프로젝트/저장소는 코드뿐 아니라 **자체 `CLAUDE.md` + agent + skill**을 갖춰 시작한다.
+- 새 프로젝트/저장소는 `/ak:new-project`로 시작한다 — 코드뿐 아니라 프로젝트 고유 `CLAUDE.md`(+ 필요한 agent·skill)를 갖춘다.
 - 프로젝트 작업 중 의미있는 결정·수정·발견은 프로젝트 `_meta.md`에 기록한다 — **작업 묶음이 끝날 때 1회, 항목당 1~5줄**(`keeping-a-project-meta-log`).
-- 비자명한 변경은 **2차 AI 리뷰**를 거친다 — 코드는 `codex-collab`(Codex가 직접 수정), 비-코드는 `reviewer`(Codex 의견만). 리뷰 **티어**는 `orchestrating-the-standard-loop`, **라운드·effort·모델·프롬프트 템플릿**은 `reviewing-with-codex`가 단일 출처다.
-- Codex 의견은 **무조건 수용하지 않는다.** 비판적으로 평가해 타당하면 반영하고, 틀리면 근거를 들어 반박한다. 이견은 핑퐁으로 **합의까지 끌고 온다** — 미해결 이견을 사용자에게 떠넘기지 않는다(상한·진동 예외는 `reviewing-with-codex`).
-- Codex 호출(`codex exec`, 틀은 `reviewing-with-codex`)의 실패 처리는 `handling-codex-errors`를 따른다 — 무한 재시도 금지, 최종 실패 시 조용히 진행하지 않고 멈춰 진단 블록으로 알린다.
+- 비자명한 변경은 **2차 AI 리뷰**를 거친다 — 코드는 `codex-collab`(Codex가 직접 수정), 비-코드는 `reviewer`(Codex 의견만). Codex 의견은 **무조건 수용하지 않고** 비판적으로 평가해 **합의까지 끌고 온다** — 미해결 이견을 사용자에게 떠넘기지 않는다. 리뷰 **티어**는 `orchestrating-the-standard-loop`, **라운드·호출 틀**은 `reviewing-with-codex`가 단일 출처다.
+- 모든 Codex 호출(`codex exec`)은 `handling-codex-errors`를 따른다 — 무한 재시도 금지, 최종 실패 시 조용히 진행하지 않고 멈춰 진단 블록으로 알린다.
 
 ## 코드
 - 주석으로 의도와 "왜"를 설명한다(비자명한 로직·공개 API·복잡한 알고리즘). 코드를 그대로 되풀이하는 주석은 달지 않는다.

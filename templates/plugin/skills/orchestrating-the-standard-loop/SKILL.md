@@ -35,7 +35,7 @@ description: 비자명한 업무를 시작할 때 메인 세션이 표준 루프
 | `consultant` | `planning-consulting-deliverables` | 메인 직접 |
 | `deck-builder` · `test-engineer` · `codex-collab` · `reviewer` · `verifier` · `researcher` | — | **항상 agent** |
 
-왜 이렇게 갈랐나(2026-12-08 실측, 과제당 2회·Codex 블라인드 채점 — 근거 Vault `plans/2026-12-08-agent-to-skill-trial.md`): 6개 역할은 품질·시간·비용·메인 컨텍스트를 함께 따져 사용자가 고른 절충이다 — 대체로 메인 직접이 품질 비슷하거나 높고 빨랐으며(opus 역할 1.5~3배), `frontend-designer`는 1~2점 낮았지만 3배 빠르고 절반 비용, `frontend-engineer`는 시간 비슷에 비용 +50%였다. `deck-builder`는 렌더 반복으로 메인 컨텍스트가 4~5만 토큰 불어 격리가 낫고, `test-engineer`는 구현한 쪽과 다른 시각이 본질이며, 리뷰·검증·조사 agent는 독립성·병렬이 본질이다. 위임 때 대화 맥락 손실은 관측되지 않았다 — 위임을 쓸 때도 대화로 받은 조건을 위임 메시지에 빠짐없이 싣는다.
+왜: 6개는 품질·시간·비용·메인 컨텍스트를 함께 따져 사용자가 고른 절충이고(근거 Vault `plans/2026-12-08-agent-to-skill-trial.md`), `deck-builder`는 메인 컨텍스트 격리, `test-engineer`는 구현과 다른 시각, 리뷰·검증·조사는 독립성·병렬이 본질이라 agent로 둔다. 위임할 때는 대화로 받은 조건을 위임 메시지에 빠짐없이 싣는다.
 - **일반 코드** → `codex-collab`(구현+Codex 협업 리뷰). 테스트는 위험 기반으로 `test-engineer`.
 - **데이터** → `data-engineer`. 영속화·DB가 필요해지면 `backend-engineer`.
 - **분석** → `data-scientist`. 해석은 `reviewer`, 코드는 `codex-collab`.
