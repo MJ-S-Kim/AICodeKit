@@ -88,6 +88,7 @@ Otherwise proceed:
 - `git checkout "$BASE_BRANCH"`
 - If `$BASE_BRANCH` has moved since `MAIN_BASE_SHA` (someone else committed during the loop): **abort merge, report to user**, leave them to rebase/merge manually.
 - `git merge --squash "$BRANCH"` → if conflicts (shouldn't happen if base didn't move, but defensive): abort with `git merge --abort`, report, leave it.
+  - Until your transcript shows a Codex call, the plugin's PreToolUse guard (`hooks/guard-codex-collab-merge.sh`) refuses — the command never runs — any Bash command of yours containing both `merge` and `--squash`, including searches and the first Codex prompt's heredoc; use Grep for searches and keep both words out of that prompt. If blocked: do not land the changes any other way (cherry-pick, direct commit, reset, …); stop, report `HELD` (`MISCONFIGURED` if the guard could not decide) and relay its message verbatim.
 - `git commit -m "<task summary>" -m "Co-authored via codex-collab ($R rounds). Source branch: $BRANCH"`
 - Capture `MERGE_SHA=$(git rev-parse HEAD)`.
 - **Do not delete `$BRANCH`** — user inspects round-by-round there.
