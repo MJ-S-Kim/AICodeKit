@@ -36,6 +36,6 @@ argument-hint: [프로젝트 목적/설명 (선택)]
 
 **4. 워크플로우 안내.** 이후 작업은 `orchestrating-the-standard-loop`(계획→실행→위험 비례 리뷰, 인간 게이트에서만 멈춤)로 굴러가고, 확정된 `CLAUDE.md`에 스위치가 있으면 §2 대응표의 역할은 메인이 역할 스킬로 직접 하고 나머지는 agent에, 없으면 전부 agent에 위임되며 agent의 모델은 frontmatter가 자동 결정함을 안내한다.
 
-**4-1. 훅·Codex CLI 점검(기계적, 1회).** `check-standards`가 통과하는지 — 플러그인 `ak` 활성·자동 갱신(그 안의 `hooks.json`이 `ak:codex-collab` SubagentStop 검증을 등록한다)과 표준 틀 Bash 허용(`settings.hooks.json`의 `permissions.allow`)을 함께 본다 —, `codex --version`이 돌고 `~/.codex/.standard-verified-version`과 같은지(다르면 `handling-codex-errors`의 CLI 게이트 2층) 확인한다. 허용 미병합이면 `templates/global/settings.hooks.json` 수동 병합을, 플러그인 문제면 `running-deploy-capture`의 기기 전환 절차를 안내한다 — 이게 빠지면 codex-collab이 Codex 없이 머지해도 아무도 못 잡는다(실측: Codex 0회 호출 사례 1건, 원인 미확정).
+**4-1. 훅·Codex CLI 점검(기계적, 1회).** `check-standards`가 통과하는지 — 플러그인 `ak` 활성·자동 갱신(그 안의 `hooks.json`이 `ak:codex-collab`용 훅 둘을 등록한다 — Codex 호출 없는 squash-merge를 실행 전에 막는 PreToolUse 가드와, 종료 시 호출을 재확인하는 SubagentStop 검증)과 표준 틀 Bash 허용(`settings.hooks.json`의 `permissions.allow`)을 함께 본다 —, `codex --version`이 돌고 `~/.codex/.standard-verified-version`과 같은지(다르면 `handling-codex-errors`의 CLI 게이트 2층) 확인한다. 허용 미병합이면 `templates/global/settings.hooks.json` 수동 병합을, 플러그인 문제면 `running-deploy-capture`의 기기 전환 절차를 안내한다 — 이게 빠지면 codex-collab이 Codex 없이 머지해도 아무도 못 잡는다(실측: Codex 0회 호출 사례 1건, 원인 미확정).
 
 **5. 마무리.** 프로젝트가 성숙해 좋은 설정이 쌓이면 AICodeKit의 `capture <경로>`로 Vault `archive/`에 수집해 두면 나중에 전역 표준 고도화(증류)에 쓰인다고 안내한다.

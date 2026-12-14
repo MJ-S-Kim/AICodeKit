@@ -91,16 +91,28 @@ if ! command="$(printf '%s' "$input" | jq -b -er '.tool_input.command | strings'
   undecidable "expected a nonempty string in tool_input.command."
 fi
 
-# Deliberately broad: any command containing both words, in any form (git -C,
-# chained with &&, ...). This also catches searches and heredoc prompts that
-# mention both strings before the first Codex call.
-case "$command" in
-  *merge*) ;;
+# Join continuations for the pre-filter too, even if one splits a word.
+# Pass the original command to jq so it can identify heredoc bodies first.
+case "${command//\\$'\n'/}" in
+  *merge*--squash*) ;;
   *) exit 0 ;;
 esac
-case "$command" in
-  *--squash*) ;;
-  *) exit 0 ;;
+
+filter="$(dirname "${BASH_SOURCE[0]}")/codex-calls.jq"
+if [ ! -f "$filter" ]; then
+  undecidable "the shared filter is missing: $filter"
+fi
+
+# What is a target — and why a Codex call never is — is defined in codex-calls.jq
+# (command mode), next to the Codex-call detector it reuses. Only a real
+# `git ... merge ... --squash` outside heredoc bodies goes on to the transcript check.
+if ! kind="$(jq -b -n -r --arg command "$command" -f "$filter")"; then
+  undecidable "jq failed to classify the command with $filter."
+fi
+case "$kind" in
+  codex-call|other) exit 0 ;;
+  squash-merge) ;;
+  *) undecidable "unexpected command class from $filter: $kind" ;;
 esac
 
 if ! transcript="$(field agent_transcript_path)"; then
@@ -120,11 +132,6 @@ if [ -z "$transcript" ]; then
 fi
 if [ ! -f "$transcript" ]; then
   undecidable "the subagent transcript is missing: $transcript (derivation convention changed?)"
-fi
-
-filter="$(dirname "${BASH_SOURCE[0]}")/codex-calls.jq"
-if [ ! -f "$filter" ]; then
-  undecidable "the shared filter is missing: $filter"
 fi
 
 calls="$(jq -R -r -f "$filter" "$transcript" | wc -l)" || undecidable "the transcript could not be read: $transcript"
