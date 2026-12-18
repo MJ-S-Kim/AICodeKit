@@ -29,25 +29,26 @@ description: 산출물을 Codex와 함께 리뷰하는 공유 프로토콜. revi
 - **프롬프트 다이어트.** 산출물 본문을 통째로 붙이지 않는다 — **파일 경로 + 검토 쟁점 + 내 평가 요약**(≤3K자). Codex는 `cwd`를 read-only로 직접 읽는다. 아래 **템플릿을 그대로 쓴다** — 매번 새로 쓰지 않는다(실측 호출당 30~45초 작성).
 - **리포트 상한 ≤3K자.** 리뷰 리포트는 결정에 필요한 것만 담는다(형식은 아래). 실측 5~12K자 리포트 생성에 100~170초가 들었고 오케스트레이터는 그걸 다시 요약했다.
 - **호출당 상한 시간: 580초, `~/.claude/hooks/codex-run.sh`가 끊는다.** Bash 도구의 `timeout`(최대 600000)은 **프로세스를 죽이지 않고 백그라운드로 옮긴다** — 그러면 Claude는 다음으로 넘어가는데 Codex는 계속 돈다(codex-collab이면 커밋 중 파일이 바뀐다). 그래서 틀은 마감 래퍼로 감싸 새 프로세스 그룹째 종료하고(종료코드 124), Bash `timeout: 600000`은 래퍼보다 길게 둔다. 124는 `handling-codex-errors`의 `server_down`. 부분 결과를 성공처럼 반환하지 않는다.
-- **성공 판정 계약(매 호출).** ① 래퍼 종료코드 0(후처리가 덮지 않게 바로 `rc=$?`) ② `events.jsonl`의 **최상위** `.type`에 `turn.completed`가 있고 `turn.failed`/`error`가 없다(jq로 최상위만 — 문자열 grep은 중첩 `item.type=="error"`까지 잡는다) ③ **이번 시도의** `last.md`가 비어 있지 않다. 하나라도 어긋나면 `handling-codex-errors`로 분류. 출력 폴더는 **시도마다 `mktemp -d`**(동시 리뷰끼리·이전 라운드 파일과 섞이지 않게). 셸 변수는 Bash 호출 사이에 남지 않으므로 `thread_id`·모델·경로는 **리터럴로** 다음 호출에 적는다.
+- **성공 판정 계약(매 호출).** 래퍼(`--run`)가 끝에 찍는 `verdict=`로 본다 — `ok`는 ① `rc=0` ② **최상위** `turn.completed` ≥1, `turn.failed`/`error` 0(중첩 `item.type=="error"`는 세지 않는다) ③ JSON이 아닌 줄 0(`unparsed_lines` — 깨진 줄 뒤의 에러를 놓치지 않게) ④ 이번 시도의 `last.md`가 비어 있지 않음을 모두 만족할 때만이다(래퍼가 시도마다 새 폴더를 만든다). `fail`·`판정 불가`(jq 없음·읽기 실패)면 `handling-codex-errors`로 분류 — 재료는 찍힌 `error_message:`·stderr 끝이다. 셸 변수는 Bash 호출 사이에 남지 않으므로 `thread_id`·모델·경로는 **리터럴로** 다음 호출에 적는다.
+- **호출은 단일 명령이다 — `~/.claude/hooks/codex-run.sh`로 시작해 프롬프트 heredoc으로 끝난다.** 앞에 `cd … &&`·`OUT=$(…) &&`를 붙이거나 뒤에 `; jq …`·`> 파일` 리다이렉트를 붙이지 않는다. 권한 허용 규칙 `Bash(~/.claude/hooks/codex-run.sh:*)`는 **그 래퍼로 시작하는 단일 명령에만** 맞는다(복합 명령은 하위 명령마다 따로 판정되고, 작업 폴더 밖 리다이렉트 대상은 따로 승인을 요구한다 — Claude Code 권한 문서). 틀이 복합 명령이던 2026-12까지는 규칙이 래퍼 하위 명령에만 걸리고 나머지(`cd`·`mktemp`·리다이렉트·`jq`)는 따로 판정돼 사실상 매 호출이 auto 모드 분류기를 거쳤고, 분류기가 거부한 사례가 있다(gallery-crm 2026-12-18). 출력 폴더·리다이렉트·cwd·후처리는 래퍼의 `--run [--cd <경로>]`가 맡는다.
+- **호출 직전 자가 점검 1줄**: *래퍼로 시작하는가 · 프롬프트 heredoc으로 끝나는가 · 앞뒤에 다른 명령(`&&`·`;`·`|`·리다이렉트)이 없는가.*
+- **프롬프트 위생.** 개인정보 보호 훅이 명령 본문(heredoc 포함)을 본다. 프롬프트에 **연락처·자격증명을 담은 파일의 이름이나 경로**, 실존 인물의 신원 정보를 적지 않는다 — "이 파일은 열지 말라"는 금지 지시도 그 파일 이름을 명령에 싣는 것이라 오탐을 부른다(같은 사례에서 1차 거부 원인으로 추정). 열면 안 되는 파일이 있으면 Codex 샌드박스·작업 범위로 막고, 프롬프트에는 "범위 밖 파일은 읽지 말라"처럼 이름 없이 적는다.
+- **권한·훅 거부는 재시도 대상이 아니다.** Codex 호출이 실행 전에 권한 분류기·훅·권한 규칙에 거부되면(도구가 거부 사유를 준다 — 예: `Permission … denied by …`) 명령을 고쳐 다시 내지 않는다 — 프롬프트를 파일로 옮기거나 샌드박스를 낮춰 같은 호출을 재시도하면 분류기가 보호 장치 우회로 읽는다(같은 사례의 2·3차 거부). 즉시 `MISCONFIGURED`로 멈추고 거부 사유를 리포트 맨 위에 옮긴다(개인정보는 가린다) — 사용자가 원인을 고친 뒤 재개한다. 의견 모드라면 Claude 단독 평가를 진단 아래 **참고용**으로 붙이되 합의로 취급하지 않는다.
 - **종료 상태를 리포트에 명시**: `COMPLETED`(핑퐁 정상 종료) / `SKIPPED_BY_TIER`(경량 티어라 Codex 미호출 — 의견 모드만 가능) / `HELD`(수정 모드 전용 — Codex 라운드는 돌았지만 이상 감지로 **머지를 보류**; 사유는 그 agent의 Step 5) / `SKIPPED_BY_REQUEST`(티어는 그대로인데 **사용자 요청으로 1차를 Codex 0R로 낸 것** — 위험도가 낮아서가 아니다) / `UNAVAILABLE`(장애 폴백) / `MISCONFIGURED`(모델·훅·권한 문제). `bench` 집계가 이 토큰을 그대로 세므로 미호출 둘을 합치지 않는다 — 토큰을 늘리면 `lib/bench.py`의 `STATUS_RE`도 같이 고친다.
 - **0R 리포트의 헤더 정규형**: `티어 <원래 티어> · 상태 SKIPPED_BY_REQUEST · 0R · effort 없음 · 소요 <m분>`. 티어는 **대상 위험도가 정하므로 0R이어도 낮추지 않는다.** 이어받아 Codex 라운드를 붙이면 최종 리포트의 상태가 앞의 것을 덮는다(`bench`는 마지막 관측 토큰을 채택) — 즉 재개하면 1차 단독 집계는 남지 않는다.
 
 ## 프로젝트 대원칙 주입 (필수)
 Codex는 기본적으로 우리 `CLAUDE.md`를 **모른다** — 자기 관례인 `AGENTS.md`를 읽는데 우리는 그걸 안 쓴다. 그대로 두면 Codex가 **우리 원칙(YAGNI·방어코드 금지·하드코딩 금지·공동설계·비판적 핑퐁·안전 등)을 모른 채 일반론으로 리뷰**한다. 그래서 **모든 Codex 호출에서 대원칙을 반드시 주입한다**:
-- codex 호출의 **작업 디렉터리(`cd`/`-C`)를 프로젝트 경로**로 주고(sandbox는 최소 `read-only`), 프롬프트 첫머리에 **"먼저 전역 `~/.claude/CLAUDE.md`와 (있으면) 프로젝트 `./CLAUDE.md`의 대원칙을 읽고, 그 기준으로 검토하라"**를 명시한다.
+- codex 호출의 **작업 디렉터리(`--cd`/`-C`)를 프로젝트 경로**로 주고(sandbox는 최소 `read-only`), 프롬프트 첫머리에 **"먼저 전역 `~/.claude/CLAUDE.md`와 (있으면) 프로젝트 `./CLAUDE.md`의 대원칙을 읽고, 그 기준으로 검토하라"**를 명시한다.
 - Codex의 파일 접근이 불확실하거나 짧은 호출이면, Claude가 **CLAUDE.md의 핵심 원칙을 프롬프트에 직접 포함**한다(읽기 의존 없이 확실히).
 - 어느 쪽이든 결과적으로 **Codex는 항상 우리 대원칙에 비춰 리뷰한다** — 빠뜨리지 않는다.
 
 ## Codex 호출 틀 (의견 모드) — 둘 중 하나를 통째로 복사해 `<…>`만 채운다
-**틀은 호출 위치로 고른다 — 리뷰의 첫 호출은 틀 A(새 스레드), 이후 라운드는 전부 틀 B(같은 스레드 `resume` — 앞 지적을 기억한다).** effort는 틀과 별개로 **역할**로 고른다(위 규칙: 새 반박·최종 판정=`high`, 확인·수긍=`medium`) — 틀 B의 기본값은 `medium`이고 새 반박이면 그 줄만 `"high"`로. **Bash 도구 호출에 `timeout: 600000`을 반드시 준다**(기본 2분이면 래퍼보다 먼저 백그라운드로 밀린다). **시간 불변식**: 준비 + 580초(래퍼 마감) + 종료 유예(TERM→KILL 3초) + 후처리 < 600초 — 래퍼 마감을 늘리면 이 식부터 본다. 모델이 빈 값이면 `-m …`을 지운다. **작업 디렉터리(`cd`/`-C`)가 git 저장소가 아니면**(의견 모드 한정) `--skip-git-repo-check`를 붙이고, 틀 A에 붙였으면 같은 스레드의 틀 B에도 붙인다. 후처리 출력은 **판정 재료**다 — `cd`·`mktemp`가 실패해도 후처리 줄은 돌 수 있으니 `rc`와 파일 존재를 같이 본다.
+**틀은 호출 위치로 고른다 — 리뷰의 첫 호출은 틀 A(새 스레드), 이후 라운드는 전부 틀 B(같은 스레드 `resume` — 앞 지적을 기억한다).** effort는 틀과 별개로 **역할**로 고른다(위 규칙: 새 반박·최종 판정=`high`, 확인·수긍=`medium`) — 틀 B의 기본값은 `medium`이고 새 반박이면 그 줄만 `"high"`로. **Bash 도구 호출에 `timeout: 600000`을 반드시 준다**(기본 2분이면 래퍼보다 먼저 백그라운드로 밀린다). **시간 불변식**: 준비 + 580초(래퍼 마감) + 종료 유예(TERM→KILL 3초) + 후처리 < 600초 — 래퍼 마감을 늘리면 이 식부터 본다. 모델이 빈 값이면 `-m …`을 지운다. **작업 디렉터리(`--cd`/`-C`)가 git 저장소가 아니면**(의견 모드 한정) `--skip-git-repo-check`를 붙이고, 틀 A에 붙였으면 같은 스레드의 틀 B에도 붙인다. 래퍼가 찍는 출력(`rc=… OUT=…`·`thread_id=`·`turns:`·`file_change=`·stderr 끝·`last.md`)이 **판정 재료**다 — 래퍼 자신의 실패(인자·`--cd`·폴더 생성)는 `rc=125`와 stderr 한 줄로 나고 판정 재료가 찍히지 않는다.
 
 **틀 A — 리뷰의 첫 호출 · 새 스레드 (`high`)**
 ```
-cd "<프로젝트 절대경로>" && OUT=$(mktemp -d) && \
-~/.claude/hooks/codex-run.sh 580 codex exec -m <codex-model.sh 출력> -c model_reasoning_effort='"high"' \
-  -s read-only -C "<프로젝트 절대경로>" --json -o "$OUT/last.md" - \
-  > "$OUT/events.jsonl" 2> "$OUT/stderr.txt" <<'PROMPT'
+~/.claude/hooks/codex-run.sh 580 --run --cd "<프로젝트 절대경로>" codex exec -m <codex-model.sh 출력> -c model_reasoning_effort='"high"' -s read-only -C "<프로젝트 절대경로>" --json -o @OUT@/last.md - <<'PROMPT'
 먼저 전역 ~/.claude/CLAUDE.md 와 (있으면) ./CLAUDE.md 의 대원칙을 읽고 그 기준으로 검토하라.
 파일은 수정하지 말고 의견만 달라.
 [산출물] <경로>  (본문은 붙이지 않는다)
@@ -55,27 +56,18 @@ cd "<프로젝트 절대경로>" && OUT=$(mktemp -d) && \
 [내 평가] blocker: … / 권장: … / 사소: …
 각 항목에 동의/이견과 근거를 달고, 내가 놓친 blocker가 있으면 추가하라. 원자료 재집계·수식 재현은 하지 마라.
 PROMPT
-rc=$?; echo "rc=$rc OUT=$OUT"; jq -r 'select(.type=="thread.started").thread_id' "$OUT/events.jsonl"
-jq -r 'select(.type=="turn.completed" or .type=="turn.failed" or .type=="error").type' "$OUT/events.jsonl" | sort | uniq -c
-grep -c '"file_change"' "$OUT/events.jsonl"; cat "$OUT/last.md"
 ```
-**틀 B — 이후 라운드 · 같은 스레드 `resume` (기본 `medium`, 새 반박이면 `high`)** — `resume`은 모델·effort·샌드박스·cwd를 **하나도 잇지 않는다**(안 적으면 read-only가 workspace-write로, 모델이 config 기본값으로 바뀐다). 그래서 셋을 매번 적고 `cd`로 시작한다(저장소 밖 cwd면 "Not inside a trusted directory"로 실패).
+**틀 B — 이후 라운드 · 같은 스레드 `resume` (기본 `medium`, 새 반박이면 `high`)** — `resume`은 모델·effort·샌드박스·cwd를 **하나도 잇지 않는다**(안 적으면 read-only가 workspace-write로, 모델이 config 기본값으로 바뀐다). 그래서 셋을 매번 적고 `--cd`를 준다(저장소 밖 cwd면 "Not inside a trusted directory"로 실패).
 ```
-cd "<틀 A와 같은 경로>" && OUT=$(mktemp -d) && \
-~/.claude/hooks/codex-run.sh 580 codex exec resume "<틀 A가 출력한 thread_id>" -m <틀 A와 같은 모델> \
-  -c model_reasoning_effort='"medium"' -c sandbox_mode='"read-only"' --json -o "$OUT/last.md" - \
-  > "$OUT/events.jsonl" 2> "$OUT/stderr.txt" <<'PROMPT'
+~/.claude/hooks/codex-run.sh 580 --run --cd "<틀 A와 같은 경로>" codex exec resume "<틀 A가 출력한 thread_id>" -m <틀 A와 같은 모델> -c model_reasoning_effort='"medium"' -c sandbox_mode='"read-only"' --json -o @OUT@/last.md - <<'PROMPT'
 앞 라운드의 지적에 대한 내 처리다. 파일은 수정하지 말고 각 항목에 수긍 또는 재반박만 달라. 새 쟁점은 blocker급일 때만.
 [채택] <항목: 어떻게 반영>
 [반박] <항목: 근거>
 PROMPT
-rc=$?; echo "rc=$rc OUT=$OUT"
-jq -r 'select(.type=="turn.completed" or .type=="turn.failed" or .type=="error").type' "$OUT/events.jsonl" | sort | uniq -c
-grep -c '"file_change"' "$OUT/events.jsonl"; cat "$OUT/last.md"
 ```
-- **read-only는 기술적 보장이 아니다**: `auto_review` 기기에선 승격이 승인되면 쓰기가 된다(실측). 실질 방어선은 프롬프트의 "수정하지 말라"이고, `events.jsonl`의 `file_change` 수가 0이 아니면 **위반으로 리포트**한다(0이 쓰지 않았다는 증명은 아니다).
+- **read-only는 기술적 보장이 아니다**: `auto_review` 기기에선 승격이 승인되면 쓰기가 된다(실측). 실질 방어선은 프롬프트의 "수정하지 말라"이고, 래퍼가 찍은 `file_change=`가 0이 아니면 **위반으로 리포트**한다(0이 쓰지 않았다는 증명은 아니다).
 
-수정 모드(`codex-collab`)도 **이 틀을 쓴다.** 인자에서 다른 것은 샌드박스뿐이다 — 새 스레드는 `-s workspace-write`, resume은 `-c sandbox_mode='"workspace-write"'`(Codex가 파일을 직접 고치므로), `-C`/`cd`=저장소 루트, `--skip-git-repo-check` 없음. **커밋은 Claude가 한다** — Codex는 작업트리만 고치고 `.git`을 쓰지 않는다(샌드박스에서 `.git` 쓰기는 승격 대기를 낳는다; 감지·스냅샷 절차는 그 agent의 Step 3). 역할별 effort도 같은 원리다(round 1·revert 직후=틀 A, 수렴 확인=틀 B). 프롬프트 본문은 그 agent에 있다.
+수정 모드(`codex-collab`)도 **이 틀을 쓴다.** 인자에서 다른 것은 샌드박스뿐이다 — 새 스레드는 `-s workspace-write`, resume은 `-c sandbox_mode='"workspace-write"'`(Codex가 파일을 직접 고치므로), `-C`/`--cd`=저장소 루트, `--skip-git-repo-check` 없음. **커밋은 Claude가 한다** — Codex는 작업트리만 고치고 `.git`을 쓰지 않는다(샌드박스에서 `.git` 쓰기는 승격 대기를 낳는다; 감지·스냅샷 절차는 그 agent의 Step 3). 역할별 effort도 같은 원리다(round 1·revert 직후=틀 A, 수렴 확인=틀 B). 프롬프트 본문은 그 agent에 있다.
 
 ## 리뷰 리포트 형식 (≤3K자)
 ```

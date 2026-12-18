@@ -140,4 +140,4 @@ if [ "$calls" -gt 0 ]; then
   exit 0
 fi
 
-block "the agent's transcript shows no Codex call (neither mcp__codex-cli__codex nor a Bash run of \`codex-run.sh <deadline> codex exec\`), so this merge would claim a collaboration that never happened." HELD
+block "the agent's transcript shows no Codex call (neither mcp__codex-cli__codex nor a Bash run of \`codex-run.sh <deadline> [--run …] codex exec\`), so this merge would claim a collaboration that never happened." HELD

@@ -3,7 +3,7 @@
 # with matcher "ak:codex-collab" (exact match: a bare "codex-collab" never fires for the plugin agent).
 # Verifies the agent actually engaged Codex, i.e. emitted at least one real tool_use
 # that calls Codex. Without one, the collaboration loop never happened.
-# What counts as a call (legacy MCP or the `codex-run.sh <deadline> codex exec` frame)
+# What counts as a call (legacy MCP or the `codex-run.sh <deadline> [--run …] codex exec` frame)
 # is defined in codex-calls.jq. Scope is unchanged: this counts attempts only.
 # Whether a round succeeded is the agent's responsibility, not this hook's.
 # This is the second line of defense: the agent squash-merges *before* it stops, and
@@ -80,7 +80,7 @@ fi
 
 cat >&2 <<'EOF'
 [verification] codex-collab agent finished without any Codex call (neither an
-mcp__codex-cli__codex tool call nor a Bash run of `codex-run.sh <deadline> codex exec`).
+mcp__codex-cli__codex tool call nor a Bash run of `codex-run.sh <deadline> [--run …] codex exec`).
 This agent must engage Codex as a co-author through at least one iteration round.
 Either: (a) re-run with a proper Codex invocation per the agent spec,
 or (b) if the task was trivial enough to skip collaboration, the user should have used

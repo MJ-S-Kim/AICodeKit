@@ -15,7 +15,8 @@
 # the CLI) and either is a genuine attempt:
 #   - legacy: an mcp__codex-cli__codex tool_use;
 #   - CLI:    a Bash tool_use whose command *executes* the standard frame
-#             `codex-run.sh <deadline> codex exec ...` (resume included).
+#             `codex-run.sh <deadline> [--run [--cd <dir>]] codex exec ...` (resume included;
+#             `--run` is the single-command frame since 2026-12-18 — see codex-run.sh).
 # This counts attempts only — whether a round succeeded is the agent's call.
 #
 # Count real tool_use events, not the tool name as text: the name appears in
@@ -28,7 +29,7 @@
 # not enough: it also appears in heredoc prompt bodies, in grep/cat of the specs, and
 # in `codex exec --help`. So a command counts only when, after heredoc bodies are
 # dropped, the wrapper sits at a command position (line start or right after ; & | ( )
-# and is followed by `<digits> codex exec`, without --help/-h in that command.
+# and is followed by `<digits> [--run [--cd <dir>]] codex exec`, without --help/-h in that command.
 # Backslash-newline continuations are joined before matching.
 # Accepted wrapper paths: ~/.claude/hooks/,
 # $HOME/.claude/hooks/ (or ${HOME}, optionally double-quoted), or any absolute path
@@ -63,7 +64,7 @@ def flat($skip): strip_heredocs($skip) | gsub("\\\\\n"; "");
 def codex_call:
   flat("")
   # Oniguruma here anchors ^/$ to the whole string only, hence the explicit \n.
-  | test("(^|\n|[;&|(])[ \t]*(~|\"?(\\$HOME|\\$\\{HOME\\}|/[^ \t;&|()]*)?)/\\.claude/hooks/codex-run\\.sh\"?[ \t]+[0-9]+[ \t]+codex[ \t]+exec(?![^\n;&|]*[ \t][\"']?(--help|-h)[\"']?([ \t\n;&|()<>]|$))([ \t\n]|$)");
+  | test("(^|\n|[;&|(])[ \t]*(~|\"?(\\$HOME|\\$\\{HOME\\}|/[^ \t;&|()]*)?)/\\.claude/hooks/codex-run\\.sh\"?[ \t]+[0-9]+[ \t]+(--run[ \t]+(--cd[ \t]+(\"[^\"\n]*\"|'[^'\n]*'|[^ \t\n;&|()\"']+)[ \t]+)?)?codex[ \t]+exec(?![^\n;&|]*[ \t][\"']?(--help|-h)[\"']?([ \t\n;&|()<>]|$))([ \t\n]|$)");
 
 # Match whole shell words, including mixed quoting (-c user.name="A B") and
 # escaped spaces. Only options taking a separate value may consume the next
