@@ -6,6 +6,9 @@
 # 무엇을 보나 — 플래그가 그대로여도 `-c` 키 이름·의미가 바뀌면 CLI 는 에러 없이 기본값으로 돈다
 # (2026-09 MCP `config.reasoningEffort` 사고와 같은 성질). 그래서 **실제 기본값과 다른** 값을 exec·resume
 # 에 각각 주고, 세션 로그의 turn_context 에 그 값이 실제로 적용됐는지 본다.
+# effort 는 2027-01-01 부터 `--effort` 플래그다(0.180.0 이 `-c model_reasoning_effort` 를 deprecated 로 경고).
+# 모르는 플래그는 CLI 가 거부하므로(→ 10) "조용히 무시" 위험은 resume 의 `-c sandbox_mode` 에 남는다 —
+# 그래도 플래그 이름이 남은 채 의미가 바뀔 수 있어 effort 적용값 대조는 그대로 둔다.
 #   · 모델 A·B: models_cache 의 list 후보 중 config.toml 최상위 model(기본 모델)을 뺀 **끝의 두 개**.
 #     CLI 내장 기본값은 설정에 안 보여 목록 앞쪽 최신 모델일 수 있다 — 2026-10-19 0.163.0 첫 프로브에서
 #     A 가 기본값 gpt-6-astra 와 같아 exec -m 확인이 변별력을 잃었다.
@@ -114,10 +117,10 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 echo "probe: $ver_line  A=$model_a B=$model_b  D=$dir_d  out=$dir_w"
 
-# 1) 새 스레드 — exec 쪽 플래그(-m · -c effort · -s · -C)
+# 1) 새 스레드 — exec 쪽 플래그(-m · --effort · -s · -C)
 rc=0
 (cd "$dir_w" && printf '%s\n' "$PROMPT" | "$HOOKS/codex-run.sh" "$DEADLINE" codex exec -m "$model_a" \
-  -c model_reasoning_effort='"low"' -s read-only -C "$dir_d" --json - >"$dir_w/e1.jsonl" 2>"$dir_w/s1.txt") || rc=$?
+  --effort low -s read-only -C "$dir_d" --json - >"$dir_w/e1.jsonl" 2>"$dir_w/s1.txt") || rc=$?
 call_ok "$rc" "$dir_w/e1.jsonl" || classify_failure "$rc" "$dir_w/e1.jsonl" "$dir_w/s1.txt" "exec"
 thread="$(jq -b -R -n -r '[inputs | fromjson? | select(type == "object" and .type == "thread.started") | .thread_id // empty]
   | first // empty' "$dir_w/e1.jsonl")"
@@ -126,7 +129,7 @@ thread="$(jq -b -R -n -r '[inputs | fromjson? | select(type == "object" and .typ
 # 2) 같은 스레드 resume — resume 은 아무것도 잇지 않으므로(2026-10-14 실측) 모델·effort·샌드박스를 다 준다.
 rc=0
 (cd "$dir_d" && printf '%s\n' "$PROMPT" | "$HOOKS/codex-run.sh" "$DEADLINE" codex exec resume "$thread" -m "$model_b" \
-  -c model_reasoning_effort='"medium"' -c sandbox_mode='"read-only"' --json - >"$dir_w/e2.jsonl" 2>"$dir_w/s2.txt") || rc=$?
+  --effort medium -c sandbox_mode='"read-only"' --json - >"$dir_w/e2.jsonl" 2>"$dir_w/s2.txt") || rc=$?
 call_ok "$rc" "$dir_w/e2.jsonl" || classify_failure "$rc" "$dir_w/e2.jsonl" "$dir_w/s2.txt" "resume"
 
 # 3) 세션 로그의 turn_context 대조. 파일은 정확히 하나여야 한다.

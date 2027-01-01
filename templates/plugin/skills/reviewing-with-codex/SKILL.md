@@ -18,7 +18,7 @@ description: 산출물을 Codex와 함께 리뷰하는 공유 프로토콜. revi
 
 ## Codex 호출 파라미터 표준 (속도 — 리뷰 시간의 절반이 Codex 대기다)
 실측(2026-08): effort `high` 호출 중앙 4분·p90 10분, `medium` 25초~1.5분. 지연은 **effort가 지배**한다.
-- **호출 경로는 공식 CLI `codex exec`다.** CLI는 **최신을 따르고**(고정하면 서버가 새 모델을 안 내려준다), 우리가 쓰는 플래그·설정 키는 `handling-codex-errors`의 **CLI 게이트**(플래그 부분집합 + 업그레이드 직후 행동 프로브)가 지킨다. 표준이 쓰는 것: `-m` · `-c model_reasoning_effort=…` · `-c sandbox_mode=…`(resume용) · `-s` · `-C` · `--json` · `-o` · 프롬프트 `-`(stdin) · `exec resume <thread_id>`. **`-c` 키를 틀리게 주면 에러 없이 기본값으로 돈다** — 틀 밖의 즉흥 키 금지.
+- **호출 경로는 공식 CLI `codex exec`다.** CLI는 **최신을 따르고**(고정하면 서버가 새 모델을 안 내려준다), 우리가 쓰는 플래그·설정 키는 `handling-codex-errors`의 **CLI 게이트**(플래그 부분집합 + 업그레이드 직후 행동 프로브)가 지킨다. 표준이 쓰는 것: `-m` · `--effort` · `-c sandbox_mode=…`(resume용 — resume엔 `-s`가 없다) · `-s` · `-C` · `--json` · `-o` · 프롬프트 `-`(stdin) · `exec resume <thread_id>`. effort는 플래그라 모르면 CLI가 거부하지만, **`-c` 키를 틀리게 주면 에러 없이 기본값으로 돈다** — 틀 밖의 즉흥 키 금지. (effort는 CLI 0.180.0이 `-c model_reasoning_effort`를 deprecated로 경고해 `--effort`로 옮겼다 — 2027-01-01.)
 - **`approval-policy`는 틀에 없다 — 호출에 넣지 않는다.** 호출이 그 기기의 승인 정책을 **완화도 강화도 하지 않는다**는 뜻이다. 승인 정책은 `~/.codex/config.toml`이 정하는 머신 축 설정이고(`handling-codex-errors` "알려진 이슈"), sandbox와는 별개의 층이다 — `never`는 승격 경로를 닫아 유효 권한을 오히려 좁히므로, 샌드박스가 막힌 기기에서는 Codex가 파일을 못 읽어 프롬프트 다이어트 전제가 깨진다. 막히는 것 같으면 호출이 아니라 그 기기 config.toml을 고친다.
 - **effort는 모든 호출에서 `high`다** — 1차 평가·새 반박·확인·수긍 구분 없이, 틀 A·B 모두. 낮추지 않는다 — **유일한 예외**는 `handling-codex-errors`의 `server_down` 축소 재시도 1회이고, 각 agent의 하향 금지 규칙에도 이 예외가 똑같이 적용된다. (2027-01-01 사용자 결정: 확인 라운드도 속도보다 판단 품질. 그 전엔 확인·수긍 호출을 `medium`으로 내렸다 — 위 실측의 high/medium 차이만큼 확인 호출이 길어지는 대가를 알고 고른 것.)
 - **`model`은 `~/.claude/hooks/codex-model.sh`가 정한다.** `Bash`로 한 번 실행해 출력값을 틀의 `-m`에 넣는다(빈 출력이면 `-m` 삭제=CLI default). 이 스크립트가 계정의 가용 모델 중 하나를 정해 주므로(`~/.codex/models_cache.json`의 노출 후보 중 설명에 "frontier"·"most capable"이 있는 모델 — 리뷰엔 능력 최상위, 없으면 최고 버전·동점은 `priority` 작은 쪽 · 캐시를 못 쓰면 `config.toml` 폴백 — 세부 순위는 `codex-model.sh` 머리 주석) **상수 고정도, 매 리뷰 config·캐시 탐색도 하지 않는다**(실측 30/41회가 직접 뒤졌다). 오케스트레이터가 모델을 넘겼으면 그 값 우선. **스크립트가 stderr에 뭔가 찍었으면**(폴백·프런티어 표기 없음/복수·버전/priority 불일치·버전 숫자 없음·검증 안 된 CLI 버전) 리포트에 그대로 1줄 옮긴다(리포트당 1회) — stderr는 Bash 출력에만 보여 안 옮기면 사용자에겐 조용하다.
@@ -40,11 +40,11 @@ Codex는 기본적으로 우리 `CLAUDE.md`를 **모른다** — 자기 관례�
 - 어느 쪽이든 결과적으로 **Codex는 항상 우리 대원칙에 비춰 리뷰한다** — 빠뜨리지 않는다.
 
 ## Codex 호출 틀 (의견 모드) — 둘 중 하나를 통째로 복사해 `<…>`만 채운다
-**틀은 호출 위치로 고른다 — 리뷰의 첫 호출은 틀 A(새 스레드), 이후 라운드는 전부 틀 B(같은 스레드 `resume` — 앞 지적을 기억한다).** effort는 틀과 상관없이 항상 `"high"`다(위 규칙). **Bash 도구 호출에 `timeout: 600000`을 반드시 준다**(기본 2분이면 래퍼보다 먼저 백그라운드로 밀린다). **시간 불변식**: 준비 + 580초(래퍼 마감) + 종료 유예(TERM→KILL 3초) + 후처리 < 600초 — 래퍼 마감을 늘리면 이 식부터 본다. 모델이 빈 값이면 `-m …`을 지운다. **작업 디렉터리(`--cd`/`-C`)가 git 저장소가 아니면**(의견 모드 한정) `--skip-git-repo-check`를 붙이고, 틀 A에 붙였으면 같은 스레드의 틀 B에도 붙인다. 래퍼가 찍는 출력(`rc=… OUT=…`·`thread_id=`·`turns:`·`file_change=`·stderr 끝·`last.md`)이 **판정 재료**다 — 래퍼 자신의 실패(인자·`--cd`·폴더 생성)는 `rc=125`와 stderr 한 줄로 나고 판정 재료가 찍히지 않는다.
+**틀은 호출 위치로 고른다 — 리뷰의 첫 호출은 틀 A(새 스레드), 이후 라운드는 전부 틀 B(같은 스레드 `resume` — 앞 지적을 기억한다).** effort는 틀과 상관없이 항상 `--effort high`다(위 규칙). **Bash 도구 호출에 `timeout: 600000`을 반드시 준다**(기본 2분이면 래퍼보다 먼저 백그라운드로 밀린다). **시간 불변식**: 준비 + 580초(래퍼 마감) + 종료 유예(TERM→KILL 3초) + 후처리 < 600초 — 래퍼 마감을 늘리면 이 식부터 본다. 모델이 빈 값이면 `-m …`을 지운다. **작업 디렉터리(`--cd`/`-C`)가 git 저장소가 아니면**(의견 모드 한정) `--skip-git-repo-check`를 붙이고, 틀 A에 붙였으면 같은 스레드의 틀 B에도 붙인다. 래퍼가 찍는 출력(`rc=… OUT=…`·`thread_id=`·`turns:`·`file_change=`·stderr 끝·`last.md`)이 **판정 재료**다 — 래퍼 자신의 실패(인자·`--cd`·폴더 생성)는 `rc=125`와 stderr 한 줄로 나고 판정 재료가 찍히지 않는다.
 
 **틀 A — 리뷰의 첫 호출 · 새 스레드 (`high`)**
 ```
-~/.claude/hooks/codex-run.sh 580 --run --cd "<프로젝트 절대경로>" codex exec -m <codex-model.sh 출력> -c model_reasoning_effort='"high"' -s read-only -C "<프로젝트 절대경로>" --json -o @OUT@/last.md - <<'PROMPT'
+~/.claude/hooks/codex-run.sh 580 --run --cd "<프로젝트 절대경로>" codex exec -m <codex-model.sh 출력> --effort high -s read-only -C "<프로젝트 절대경로>" --json -o @OUT@/last.md - <<'PROMPT'
 먼저 전역 ~/.claude/CLAUDE.md 와 (있으면) ./CLAUDE.md 의 대원칙을 읽고 그 기준으로 검토하라.
 파일은 수정하지 말고 의견만 달라.
 [산출물] <경로>  (본문은 붙이지 않는다)
@@ -55,7 +55,7 @@ PROMPT
 ```
 **틀 B — 이후 라운드 · 같은 스레드 `resume`** — `resume`은 모델·effort·샌드박스·cwd를 **하나도 잇지 않는다**(안 적으면 read-only가 workspace-write로, 모델이 config 기본값으로 바뀐다). 그래서 셋을 매번 적고 `--cd`를 준다(저장소 밖 cwd면 "Not inside a trusted directory"로 실패).
 ```
-~/.claude/hooks/codex-run.sh 580 --run --cd "<틀 A와 같은 경로>" codex exec resume "<틀 A가 출력한 thread_id>" -m <틀 A와 같은 모델> -c model_reasoning_effort='"high"' -c sandbox_mode='"read-only"' --json -o @OUT@/last.md - <<'PROMPT'
+~/.claude/hooks/codex-run.sh 580 --run --cd "<틀 A와 같은 경로>" codex exec resume "<틀 A가 출력한 thread_id>" -m <틀 A와 같은 모델> --effort high -c sandbox_mode='"read-only"' --json -o @OUT@/last.md - <<'PROMPT'
 앞 라운드의 지적에 대한 내 처리다. 파일은 수정하지 말고 각 항목에 수긍 또는 재반박만 달라. 새 쟁점은 blocker급일 때만.
 [채택] <항목: 어떻게 반영>
 [반박] <항목: 근거>

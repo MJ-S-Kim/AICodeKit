@@ -2,7 +2,7 @@
 
 `handling-codex-errors`의 참조 파일. `@openai/codex`를 올린 직후, 또는 CLI 형식 변화가 의심될 때 읽는다.
 
-CLI를 최신으로 따라가므로(2026-10-14~) **업그레이드가 표준을 조용히 깨는 경로**를 막는 게 이 절의 일이다. 모르는 `-c` 키는 에러 없이 무시돼 **기본값으로 돈다**(2026-09 MCP `config.reasoningEffort` 사고와 같은 성질) — 플래그가 그대로여도 키 이름·의미가 바뀌면 리뷰가 겉보기엔 정상인데 의도한 effort·샌드박스로 안 돈다.
+CLI를 최신으로 따라가므로(2026-10-14~) **업그레이드가 표준을 조용히 깨는 경로**를 막는 게 이 절의 일이다. 모르는 `-c` 키는 에러 없이 무시돼 **기본값으로 돈다**(2026-09 MCP `config.reasoningEffort` 사고와 같은 성질) — 플래그가 그대로여도 키 이름·의미가 바뀌면 리뷰가 겉보기엔 정상인데 의도한 설정으로 안 돈다. 표준이 지금 `-c`로 주는 건 resume의 `sandbox_mode`뿐이다(effort는 2027-01-01부터 `--effort` 플래그 — 모르는 플래그는 CLI가 거부한다). 플래그도 이름은 그대로 의미가 바뀔 수 있어 프로브는 effort 적용값도 대조한다.
 
 **1층 · 플래그 게이트 (자동, 코드)** — `codex`가 있고 `codex exec --help`·`codex exec resume --help`에 표준이 쓰는 플래그 부분집합이 있는지(`lib/codex-gate.sh`). `bin/deploy --global` preflight(탈출구 `SKIP_CODEX_GATE=1`)와 `bin/check-standards`(탈출구 불인정)가 부른다 — **`Obsidian_setting` 저장소 코드가 그 기기에 `git pull`된 뒤부터 활성.** 부분집합이라 상위 버전이 플래그를 **추가**하는 건 통과한다.
 
